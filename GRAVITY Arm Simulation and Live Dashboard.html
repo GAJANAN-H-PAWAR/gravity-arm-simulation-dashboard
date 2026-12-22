@@ -1,0 +1,1611 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>GRAVITY — Live Pick-and-Place Simulation &amp; Anomaly Detection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  :root{
+    --bg:#0a111f; --panel:#0e1729; --panel2:#111d33; --line:#1e2c47; --line2:#2a3d5f;
+    --text:#e8eff9; --muted:#96a8c2; --faint:#647894;
+    --cyan:#2dd4ee; --amber:#f5a623; --green:#34d399; --red:#fb7185; --violet:#a78bfa; --orange:#fb923c;
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  html{ background:var(--bg); }
+  body{
+    margin:0; font-family:var(--sans); color:var(--text); background:
+      radial-gradient(1100px 520px at 18% -8%, rgba(45,212,238,.10), transparent 60%),
+      radial-gradient(900px 480px at 92% -6%, rgba(167,139,250,.08), transparent 60%),
+      var(--bg);
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+    -webkit-font-smoothing:antialiased;
+  }
+  button,select,input{ font-family:inherit; }
+  button{ min-height:2.25rem; cursor:pointer; }
+  .wrap{ max-width:1440px; margin:0 auto; padding:18px clamp(12px,2.4vw,28px) 34px; }
+
+  /* ---------- header ---------- */
+  header.top{ display:flex; flex-wrap:wrap; gap:14px 22px; align-items:flex-end; justify-content:space-between; padding:6px 2px 16px; }
+  .eyebrow{ font-family:var(--mono); font-size:11.5px; letter-spacing:.14em; color:var(--cyan); text-transform:uppercase; margin:0 0 6px; }
+  h1{ font-size:clamp(22px,3.1vw,34px); line-height:1.14; margin:0; font-weight:700; letter-spacing:-.01em; max-width:820px; }
+  h1 .thin{ color:var(--muted); font-weight:500; }
+  .sub{ color:var(--muted); font-size:14.5px; margin:8px 0 0; max-width:760px; line-height:1.5; }
+  .headmeta{ display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+  .badge{ display:inline-flex; align-items:center; gap:7px; font-family:var(--mono); font-size:11.5px; letter-spacing:.06em;
+    border:1px solid var(--line2); border-radius:999px; padding:6px 12px; color:var(--muted); background:rgba(17,29,51,.7); }
+  .badge .dot{ width:8px;height:8px;border-radius:50%;background:var(--green); box-shadow:0 0 10px var(--green); animation:pulse 1.6s infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1} 50%{opacity:.35} }
+  @media (prefers-reduced-motion: reduce){ .badge .dot{ animation:none; } }
+  .badge b{ color:var(--text); font-weight:600; }
+
+  /* ---------- layout ---------- */
+  .grid-main{ display:grid; grid-template-columns:minmax(0,1.72fr) minmax(320px,1fr); gap:16px; align-items:start; }
+  .col{ display:flex; flex-direction:column; gap:16px; min-width:0; }
+  .card{ min-width:0; background:linear-gradient(180deg,var(--panel2),var(--panel)); border:1px solid var(--line); border-radius:16px; padding:16px; }
+  .card h2{ font-size:13px; font-family:var(--mono); letter-spacing:.13em; text-transform:uppercase; color:var(--muted); margin:0 0 12px; font-weight:600;
+    display:flex; align-items:center; gap:9px; }
+  .card h2::after{ content:""; flex:1; height:1px; background:var(--line); }
+  .card h2 .tag{ letter-spacing:.02em; text-transform:none; color:var(--faint); font-size:11.5px; }
+
+  /* ---------- simulation ---------- */
+  .sim-shell{ position:relative; border-radius:12px; overflow:hidden; border:1px solid var(--line);
+    background:radial-gradient(720px 420px at 50% 0%, #16263f 0%, #0b1526 62%, #091120 100%); }
+  #simCanvas{ display:block; width:100%; height:clamp(330px,44vw,520px); }
+  .sim-overlay{ position:absolute; top:12px; left:14px; right:14px; display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none; gap:10px; }
+  .phase-chip{ background:rgba(8,15,28,.78); border:1px solid var(--line2); border-radius:10px; padding:8px 12px; backdrop-filter:blur(4px); }
+  .phase-chip .plabel{ font-family:var(--mono); font-size:10.5px; letter-spacing:.14em; color:var(--faint); text-transform:uppercase; }
+  .phase-chip .pvalue{ font-size:19px; font-weight:700; line-height:1.15; }
+  .phase-chip .pvalue .cyc{ color:var(--cyan); font-family:var(--mono); font-size:13px; font-weight:600; margin-left:8px; }
+  .timer-chip{ text-align:right; }
+  .timer-chip .pvalue{ font-family:var(--mono); font-size:19px; }
+  .phasebar{ display:flex; gap:3px; margin-top:10px; }
+  .phasebar div{ flex:1; height:26px; border-radius:6px; background:#16233c; border:1px solid var(--line);
+    display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:10.5px; letter-spacing:.05em; color:var(--faint);
+    transition:background .25s,color .25s; white-space:nowrap; overflow:hidden; }
+  .phasebar div.on{ background:rgba(45,212,238,.18); color:var(--cyan); border-color:rgba(45,212,238,.45); }
+  .phasebar div.done{ color:var(--muted); background:#1a2a47; }
+  .joints{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:10px; }
+  .joint{ background:#0c1626; border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .joint .jn{ font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; color:var(--faint); text-transform:uppercase; }
+  .joint .jv{ font-family:var(--mono); font-size:17px; font-weight:600; margin-top:2px; }
+  .joint .jv small{ color:var(--faint); font-size:11px; }
+  .joint.mag .jv{ color:var(--amber); }
+
+  .transport{ display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  .btn{ border:1px solid var(--line2); background:#16233c; color:var(--text); border-radius:10px; padding:8px 16px; font-size:14px; font-weight:600;
+    display:inline-flex; align-items:center; gap:8px; transition:background .15s,border-color .15s; }
+  .btn:hover{ background:#1c2d4d; }
+  .btn.primary{ background:var(--cyan); border-color:var(--cyan); color:#06202a; }
+  .btn.primary:hover{ background:#5ee0f5; }
+  .btn[aria-pressed="true"]{ background:rgba(52,211,153,.16); border-color:rgba(52,211,153,.55); color:var(--green); }
+  .seg{ display:inline-flex; border:1px solid var(--line2); border-radius:10px; overflow:hidden; margin-left:auto; }
+  .seg button{ background:#101c30; color:var(--muted); border:0; padding:8px 14px; font-family:var(--mono); font-size:13px; font-weight:600; min-height:2.25rem; }
+  .seg button[aria-pressed="true"]{ background:rgba(45,212,238,.2); color:var(--cyan); }
+  .seg-label{ font-family:var(--mono); font-size:11px; color:var(--faint); letter-spacing:.08em; }
+
+  /* ---------- controls ---------- */
+  .slider-row{ margin-bottom:14px; }
+  .slider-row label{ display:flex; justify-content:space-between; font-size:13.5px; color:var(--muted); margin-bottom:6px; }
+  .slider-row label output{ font-family:var(--mono); color:var(--text); font-weight:600; font-size:14px; }
+  input[type="range"]{ width:100%; accent-color:var(--cyan); height:28px; margin:0; cursor:pointer; }
+  .slider-scale{ display:flex; justify-content:space-between; font-family:var(--mono); font-size:10.5px; color:var(--faint); margin-top:-2px; }
+  .fault-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .fault-btn{ text-align:left; border:1px solid var(--line2); background:#101c30; color:var(--text); border-radius:11px; padding:9px 12px; }
+  .fault-btn .fn{ font-weight:600; font-size:13.5px; display:block; }
+  .fault-btn .fd{ font-size:11.5px; color:var(--faint); display:block; margin-top:2px; line-height:1.35; }
+  .fault-btn:hover{ background:#16263f; }
+  .fault-btn[aria-pressed="true"]{ border-color:var(--amber); background:rgba(245,166,35,.12); }
+  .fault-btn.normal[aria-pressed="true"]{ border-color:var(--green); background:rgba(52,211,153,.12); }
+  .hint{ font-size:12.5px; color:var(--faint); line-height:1.5; margin:12px 0 0; }
+  .hint b{ color:var(--muted); }
+
+  /* ---------- verdict ---------- */
+  .verdict-head{ display:flex; align-items:center; gap:14px; }
+  .verdict-word{ font-size:30px; font-weight:700; letter-spacing:.01em; line-height:1; }
+  .verdict-word.normal{ color:var(--green); }
+  .verdict-word.anomaly{ color:var(--red); }
+  .verdict-word.wait{ color:var(--muted); font-size:21px; }
+  .mode-badge{ margin-left:auto; text-align:right; }
+  .mode-badge .ml{ font-family:var(--mono); font-size:10.5px; letter-spacing:.12em; color:var(--faint); text-transform:uppercase; }
+  .mode-badge .mv{ font-weight:700; font-size:15.5px; color:var(--violet); }
+  .reason{ font-size:14px; line-height:1.55; color:#c9d6ea; margin:12px 0 0; min-height:44px; }
+  .gauge{ margin-top:14px; }
+  .gauge-track{ position:relative; height:14px; border-radius:7px; background:linear-gradient(90deg,#14532d,#3f6212 45%,#854d0e 68%,#7f1d2d); border:1px solid var(--line2); }
+  .gauge-fill{ position:absolute; inset:0 auto 0 0; border-radius:7px; background:rgba(255,255,255,.16); border-right:3px solid #fff; width:0%; transition:width .7s cubic-bezier(.22,1,.36,1); }
+  .gauge-thresh{ position:absolute; top:-5px; bottom:-5px; width:2px; background:#fff; opacity:.85; }
+  .gauge-thresh span{ position:absolute; top:-17px; left:50%; transform:translateX(-50%); font-family:var(--mono); font-size:10px; color:var(--muted); white-space:nowrap; }
+  .gauge-scale{ display:flex; justify-content:space-between; font-family:var(--mono); font-size:10.5px; color:var(--faint); margin-top:5px; }
+  .score-line{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:20px; }
+  .score-line .sl{ font-family:var(--mono); font-size:11px; letter-spacing:.1em; color:var(--faint); text-transform:uppercase; }
+  .score-line .sv{ font-family:var(--mono); font-size:20px; font-weight:600; }
+  .counters{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:16px; }
+  .counter{ background:#0c1626; border:1px solid var(--line); border-radius:10px; padding:8px 6px; text-align:center; }
+  .counter .cv{ font-family:var(--mono); font-size:19px; font-weight:600; }
+  .counter .cl{ font-size:10.5px; color:var(--faint); line-height:1.3; margin-top:2px; }
+  .counter.good .cv{ color:var(--green); } .counter.bad .cv{ color:var(--red); } .counter.warn .cv{ color:var(--amber); }
+  .live-metrics{ font-family:var(--mono); font-size:12px; color:var(--muted); margin-top:10px; text-align:center; }
+  #scatterCanvas{ display:block; width:100%; height:190px; margin-top:6px; }
+  .scatter-cap{ font-size:11.5px; color:var(--faint); text-align:center; margin-top:4px; line-height:1.45; }
+
+  /* ---------- live sensors ---------- */
+  .sensors{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .sensor{ background:#0c1626; border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  .sensor .sn{ font-family:var(--mono); font-size:10.5px; letter-spacing:.08em; color:var(--faint); text-transform:uppercase; }
+  .sensor .sv2{ font-family:var(--mono); font-size:19px; font-weight:600; margin-top:2px; }
+  .sensor .sv2 small{ font-size:11.5px; color:var(--faint); font-weight:400; }
+  .sensor.rail .sv2{ color:var(--cyan); } .sensor.mag .sv2{ color:var(--amber); } .sensor.bus .sv2{ color:var(--violet); }
+  .sensor .ss{ font-size:11px; color:var(--faint); margin-top:1px; }
+
+  /* ---------- chart ---------- */
+  #chartCanvas{ display:block; width:100%; height:196px; }
+  .legend{ display:flex; flex-wrap:wrap; gap:8px 20px; font-size:12.5px; color:var(--muted); margin-top:8px; }
+  .legend i{ display:inline-block; width:18px; height:3px; border-radius:2px; vertical-align:middle; margin-right:7px; }
+  .legend b{ font-family:var(--mono); color:var(--text); font-weight:600; }
+
+  /* ---------- features ---------- */
+  .feat-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+  .feat{ background:#0c1626; border:1px solid var(--line); border-radius:11px; padding:11px 13px; }
+  .feat .fname{ font-family:var(--mono); font-size:11.5px; color:var(--muted); word-break:break-all; }
+  .feat .fvals{ display:flex; align-items:baseline; gap:9px; margin-top:5px; }
+  .feat .fval{ font-family:var(--mono); font-size:20px; font-weight:600; }
+  .feat .fref{ font-family:var(--mono); font-size:11.5px; color:var(--faint); }
+  .feat .fwhy{ font-size:11.5px; color:var(--faint); line-height:1.4; margin-top:4px; }
+  .feat.dev{ border-color:rgba(245,166,35,.6); } .feat.dev .fval{ color:var(--amber); }
+  .feat.dev2{ border-color:rgba(251,113,133,.65); } .feat.dev2 .fval{ color:var(--red); }
+  .feat .fdelta{ margin-left:auto; font-family:var(--mono); font-size:11px; color:var(--faint); }
+  .feat.dev .fdelta{ color:var(--amber); } .feat.dev2 .fdelta{ color:var(--red); }
+
+  /* ---------- dataset + study ---------- */
+  .grid-below{ display:grid; grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr); gap:16px; align-items:start; margin-top:16px; }
+  .table-scroll{ overflow-x:auto; border:1px solid var(--line); border-radius:11px; max-height:340px; overflow-y:auto; }
+  table{ border-collapse:collapse; width:100%; font-family:var(--mono); font-size:12px; }
+  th{ position:sticky; top:0; background:#16233c; color:var(--muted); font-weight:600; text-align:right; padding:9px 7px; white-space:nowrap; z-index:1; }
+  th:first-child, td:first-child{ text-align:left; }
+  td{ padding:7px 7px; text-align:right; border-top:1px solid #16233c; white-space:nowrap; color:#c9d6ea; }
+  tr.ref-row td{ color:var(--faint); background:rgba(45,212,238,.05); }
+  td.cell-dev{ color:var(--amber); font-weight:600; } td.cell-dev2{ color:var(--red); font-weight:600; }
+  .pill{ display:inline-block; padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:600; letter-spacing:.04em; }
+  .pill.ok{ background:rgba(52,211,153,.15); color:var(--green); }
+  .pill.bad{ background:rgba(251,113,133,.15); color:var(--red); }
+  .empty-row td{ text-align:center; color:var(--faint); padding:22px; font-family:var(--sans); font-size:13.5px; }
+  .ds-head{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .ds-head h2{ flex:1; }
+  .btn.small{ padding:6px 13px; font-size:13px; min-height:2.1rem; }
+
+  .study-table th, .study-table td{ text-align:right; padding:7px 5px; font-size:11.5px; }
+  .study-table td:first-child{ white-space:normal; min-width:118px; }
+  .study-table th:first-child, .study-table td:first-child{ text-align:left; font-family:var(--sans); }
+  .study-table tr.winner td{ background:rgba(52,211,153,.07); color:var(--text); }
+  .study-table .params{ display:block; font-family:var(--mono); font-size:10.5px; color:var(--faint); margin-top:1px; }
+  .f1bar{ display:inline-block; vertical-align:middle; width:30px; height:6px; border-radius:3px; background:#1a2a47; margin-right:7px; overflow:hidden; }
+  .f1bar i{ display:block; height:100%; background:var(--cyan); }
+  tr.winner .f1bar i{ background:var(--green); }
+  .recall-rows{ margin-top:14px; display:flex; flex-direction:column; gap:7px; }
+  .recall-row{ display:grid; grid-template-columns:128px 1fr 44px; align-items:center; gap:10px; font-size:12.5px; color:var(--muted); }
+  .recall-row .bar{ height:8px; border-radius:4px; background:#1a2a47; overflow:hidden; }
+  .recall-row .bar i{ display:block; height:100%; border-radius:4px; background:linear-gradient(90deg,var(--cyan),var(--green)); }
+  .recall-row .rv{ font-family:var(--mono); text-align:right; color:var(--text); }
+  /* ---------- cluster graph ---------- */
+  .cluster-card{ margin-top:16px; }
+  .cluster-grid{ display:grid; grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr); gap:18px; align-items:start; }
+  #clusterCanvas{ display:block; width:100%; height:430px; }
+  #elbowCanvas{ display:block; width:100%; height:168px; margin-top:14px; }
+  .cluster-legend{ display:flex; flex-direction:column; gap:8px; }
+  .cl-row{ display:grid; grid-template-columns:14px 1fr auto; gap:10px; align-items:center;
+    background:#0c1626; border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  .cl-dot{ width:12px; height:12px; border-radius:50%; }
+  .cl-name{ font-weight:600; font-size:13.5px; }
+  .cl-sub{ font-family:var(--mono); font-size:11px; color:var(--faint); margin-top:1px; }
+  .cl-count{ font-family:var(--mono); font-size:16px; font-weight:600; text-align:right; }
+  .cl-count small{ display:block; font-size:10px; color:var(--faint); font-weight:400; }
+  .cluster-live{ margin-top:12px; background:#0c1626; border:1px solid var(--line2); border-radius:10px;
+    padding:11px 13px; font-size:13px; line-height:1.6; color:var(--muted); }
+  .cluster-live b{ color:var(--text); }
+  .cluster-live .hl{ color:var(--amber); font-weight:600; }
+  .cond-guide{ margin-top:10px; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .cond{ display:grid; grid-template-columns:20px 1fr auto; gap:8px; align-items:start;
+    background:#0c1626; border:1px solid var(--line); border-radius:10px; padding:8px 11px;
+    font-size:12px; line-height:1.45; color:var(--faint); }
+  .cond .sym{ font-size:15px; line-height:1.2; text-align:center; }
+  .cond .cn{ font-weight:600; font-size:12.5px; color:var(--muted); display:block; }
+  .cond .done{ font-family:var(--mono); font-size:11px; color:var(--faint); white-space:nowrap; }
+  .cond.active{ border-color:var(--amber); background:rgba(245,166,35,.08); }
+  .cond.active .cn{ color:var(--text); }
+  @media (max-width:620px){ .cond-guide{ grid-template-columns:minmax(0,1fr); } }
+  @media (max-width:1080px){ .cluster-grid{ grid-template-columns:minmax(0,1fr); } }
+  @media (max-width:620px){ #clusterCanvas{ height:330px; } }
+
+  .note{ font-size:12.5px; color:var(--muted); line-height:1.6; margin:13px 0 0; }
+  .note b{ color:var(--text); }
+  .note .hl{ color:var(--amber); font-weight:600; }
+
+  /* ---------- explanation ---------- */
+  .explain{ margin-top:16px; }
+  .explain-grid{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+  .ex{ background:#0c1626; border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .ex h3{ margin:0 0 8px; font-size:14.5px; }
+  .ex h3 .n{ font-family:var(--mono); color:var(--cyan); font-size:12px; margin-right:7px; }
+  .ex p{ margin:0; font-size:13px; line-height:1.62; color:var(--muted); }
+  .ex p b{ color:var(--text); }
+  .ex code{ font-family:var(--mono); font-size:11.5px; color:var(--cyan); background:rgba(45,212,238,.08); padding:1px 5px; border-radius:4px; }
+  footer{ margin-top:20px; text-align:center; color:var(--faint); font-size:12.5px; line-height:1.6; }
+  .mt{ margin-top:16px; }
+
+  @media (max-width:1080px){
+    .grid-main, .grid-below{ grid-template-columns:minmax(0,1fr); }
+    .explain-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .feat-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .headmeta{ align-items:flex-start; }
+  }
+  @media (max-width:620px){
+    .explain-grid, .feat-grid{ grid-template-columns:minmax(0,1fr); }
+    .joints{ grid-template-columns:repeat(2,1fr); }
+    .counters{ grid-template-columns:repeat(2,1fr); }
+    .fault-grid{ grid-template-columns:1fr; }
+    #simCanvas{ height:340px; }
+    .phasebar div{ font-size:9.5px; }
+    .seg{ margin-left:0; }
+    .verdict-word{ font-size:25px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <p class="eyebrow">GRAVITY · Team 10 · KLE Tech · ML Open-Ended Project</p>
+      <h1>Live Pick-and-Place Simulation <span class="thin">&amp; Anomaly Detection</span></h1>
+      <p class="sub">A 4-DOF robotic arm with an electromagnet end-effector picks and places metallic objects up to 150&nbsp;g.
+      The dashboard data is <b style="color:var(--text)">collected live from the running simulation</b> — sensor signals are computed
+      from the arm's pose and payload each frame, each finished cycle becomes one row of data, and an Isolation Forest judges it on the spot.
+      The study-results panel further down reports the earlier 1,500-cycle offline study for comparison.</p>
+    </div>
+    <div class="headmeta">
+      <span class="badge"><span class="dot"></span> LIVE SIMULATION · <b id="headCycle">Cycle 1</b></span>
+      <span class="badge">Nominal cycle <b>8.6 s</b> · servo torque const <b>7 kgf·cm/A</b></span>
+    </div>
+  </header>
+
+  <div class="grid-main">
+    <!-- ============ LEFT: simulation + chart ============ -->
+    <div class="col">
+      <section class="card" aria-label="Arm simulation">
+        <h2>Arm simulation <span class="tag">4-DOF · electromagnet gripper · pick → place</span></h2>
+        <div class="sim-shell">
+          <canvas id="simCanvas" role="img" aria-label="Animated side and top view of the 4-DOF robotic arm performing a pick and place cycle"></canvas>
+          <div class="sim-overlay">
+            <div class="phase-chip">
+              <div class="plabel">Phase</div>
+              <div class="pvalue"><span id="phaseName">Approach</span><span class="cyc" id="phaseCycle">#1</span></div>
+            </div>
+            <div class="phase-chip timer-chip">
+              <div class="plabel">Cycle time</div>
+              <div class="pvalue" id="cycleTimer">0.00 s</div>
+            </div>
+          </div>
+        </div>
+        <div class="phasebar" id="phaseBar" aria-hidden="true">
+          <div data-ph="Approach">APPROACH</div><div data-ph="Pick">PICK</div><div data-ph="Lift">LIFT</div>
+          <div data-ph="Carry">CARRY</div><div data-ph="Place">PLACE</div><div data-ph="Return">RETURN</div>
+        </div>
+        <div class="joints">
+          <div class="joint"><div class="jn">J1 · Base rotate</div><div class="jv"><span id="j1v">0.0</span><small> °</small></div></div>
+          <div class="joint"><div class="jn">J2 · Shoulder</div><div class="jv"><span id="j2v">0.0</span><small> °</small></div></div>
+          <div class="joint"><div class="jn">J3 · Elbow</div><div class="jv"><span id="j3v">0.0</span><small> °</small></div></div>
+          <div class="joint mag"><div class="jn">J4 · Wrist + magnet</div><div class="jv"><span id="j4v">0.0</span><small> ° · </small><span id="magState" style="font-size:13px">OFF</span></div></div>
+        </div>
+        <div class="transport">
+          <button class="btn primary" id="playBtn" aria-pressed="true">❚❚ Pause</button>
+          <button class="btn" id="runBtn">▶ Run one cycle</button>
+          <button class="btn" id="autoBtn" aria-pressed="false">⟳ Auto-run</button>
+          <span class="seg-label">SPEED</span>
+          <div class="seg" role="group" aria-label="Simulation speed">
+            <button data-speed="1" aria-pressed="true">1×</button>
+            <button data-speed="2" aria-pressed="false">2×</button>
+            <button data-speed="4" aria-pressed="false">4×</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Live sensor chart">
+        <h2>Live sensor signals <span class="tag">INA219-style, computed from pose + payload every frame</span></h2>
+        <canvas id="chartCanvas" role="img" aria-label="Strip chart of servo rail current, magnet coil current and bus voltage over time"></canvas>
+        <div class="legend">
+          <span><i style="background:var(--cyan)"></i>Servo rail current <b id="lgRail">– A</b></span>
+          <span><i style="background:var(--amber)"></i>Magnet coil current (0–0.6 A, full height) <b id="lgMag">– A</b></span>
+          <span><i style="background:var(--violet)"></i>Servo bus voltage (right axis) <b id="lgBus">– V</b></span>
+          <span style="color:var(--faint)">shaded bands = cycle phases</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============ RIGHT: controls, verdict, sensors ============ -->
+    <div class="col">
+      <section class="card" aria-label="Simulation controls">
+        <h2>Test controls <span class="tag">inject a fault and watch</span></h2>
+        <div class="slider-row">
+          <label for="massSlider">Object mass <output id="massOut">130 g</output></label>
+          <input type="range" id="massSlider" min="50" max="150" step="5" value="130">
+          <div class="slider-scale"><span>50 g · light</span><span>150 g · max payload</span></div>
+        </div>
+        <div class="slider-row">
+          <label for="radiusSlider">Pick radius <output id="radiusOut">155 mm</output></label>
+          <input type="range" id="radiusSlider" min="152" max="177" step="1" value="155">
+          <div class="slider-scale"><span>152 mm · compact</span><span>177 mm · extended</span></div>
+        </div>
+        <div class="fault-grid" id="faultGrid" role="group" aria-label="Fault injection">
+          <button class="fault-btn normal" data-fault="normal" aria-pressed="true"><span class="fn">✓ Normal cycle</span><span class="fd">Healthy pick-and-place</span></button>
+          <button class="fault-btn" data-fault="weak" aria-pressed="false"><span class="fn">Weak grip</span><span class="fd">Magnet too weak — object not picked</span></button>
+          <button class="fault-btn" data-fault="slip" aria-pressed="false"><span class="fn">Object slip</span><span class="fd">Object drops mid-carry</span></button>
+          <button class="fault-btn" data-fault="overload" aria-pressed="false"><span class="fn">Servo overload</span><span class="fd">Stretched pose, arm strains</span></button>
+          <button class="fault-btn" data-fault="overheat" aria-pressed="false"><span class="fn">Magnet overheat</span><span class="fd">Coil stays on too long, glows hot</span></button>
+          <button class="fault-btn" data-fault="sag" aria-pressed="false"><span class="fn">Voltage sag</span><span class="fd">Bus voltage dips under load</span></button>
+        </div>
+        <p class="hint"><b>How to demo:</b> pick a fault — the cycle restarts immediately with that fault. Watch the arm, the current
+        traces, then the verdict. Mass and radius apply from the next cycle.</p>
+      </section>
+
+      <section class="card" aria-label="Anomaly detection verdict">
+        <h2>Isolation Forest verdict <span class="tag">300 trees · contamination 0.10</span></h2>
+        <div class="verdict-head">
+          <div class="verdict-word wait" id="verdictWord">Collecting…</div>
+          <div class="mode-badge">
+            <div class="ml">Operating mode (K-Means)</div>
+            <div class="mv" id="modeName">—</div>
+          </div>
+        </div>
+        <p class="reason" id="verdictReason">The forest was trained at page load on normal cycles generated by this same simulation
+        physics. When the first cycle finishes, its 9 features are scored here with the reason in plain words.</p>
+        <div class="gauge">
+          <div class="score-line"><span class="sl">Anomaly score</span><span class="sv" id="scoreVal">—</span></div>
+          <div class="gauge-track">
+            <div class="gauge-fill" id="gaugeFill"></div>
+            <div class="gauge-thresh" id="gaugeThresh"><span id="threshLabel">alert threshold</span></div>
+          </div>
+          <div class="gauge-scale"><span>0 · looks normal</span><span>1 · very different</span></div>
+        </div>
+        <div class="counters">
+          <div class="counter good"><div class="cv" id="cTP">0</div><div class="cl">faults caught</div></div>
+          <div class="counter bad"><div class="cv" id="cFN">0</div><div class="cl">faults missed</div></div>
+          <div class="counter warn"><div class="cv" id="cFP">0</div><div class="cl">false alarms</div></div>
+          <div class="counter"><div class="cv" id="cTN">0</div><div class="cl">normal ✓ correct</div></div>
+        </div>
+        <div class="live-metrics" id="liveMetrics">live precision / recall appear as cycles accumulate</div>
+        <canvas id="scatterCanvas" role="img" aria-label="Scatter plot of pick radius versus carry current with four operating mode clusters"></canvas>
+        <div class="scatter-cap">Each finished cycle plotted by pick radius vs carry current. ◆ = K-Means mode centres
+        (LC light-compact · LE light-extended · HC heavy-compact · HE heavy-extended). Marker shape = condition injected
+        (● normal · ▼ weak grip · ✕ slip · ■ overload · ▲ overheat · ✚ sag); white ring = latest cycle.</div>
+      </section>
+
+      <section class="card" aria-label="Live sensor readings">
+        <h2>Live readings <span class="tag">this instant</span></h2>
+        <div class="sensors">
+          <div class="sensor rail"><div class="sn">Servo rail · INA219</div><div class="sv2"><span id="sRail">–</span> <small>A</small></div><div class="ss">all 4 servos together</div></div>
+          <div class="sensor"><div class="sn">J2 shoulder · INA219</div><div class="sv2"><span id="sJ2">–</span> <small>A</small></div><div class="ss">torque ÷ 7 kgf·cm/A</div></div>
+          <div class="sensor mag"><div class="sn">Magnet coil · INA219</div><div class="sv2"><span id="sMag">–</span> <small>A</small></div><div class="ss" id="sMagSub">magnet OFF</div></div>
+          <div class="sensor bus"><div class="sn">Servo bus · INA219</div><div class="sv2"><span id="sBus">–</span> <small>V</small></div><div class="ss">nominal ≈ 7.17 V under load</div></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ============ 9 features ============ -->
+  <section class="card mt" aria-label="Nine features of the last cycle">
+    <h2>The 9 features of the last finished cycle <span class="tag">3 from controller + 6 from INA219 · amber/red = deviates from normal</span></h2>
+    <div class="feat-grid" id="featGrid"></div>
+  </section>
+
+  <!-- ============ dataset + study ============ -->
+  <div class="grid-below">
+    <section class="card" aria-label="Live collected dataset">
+      <div class="ds-head">
+        <h2>Dataset collected live <span class="tag" id="dsCount">0 cycles</span></h2>
+        <button class="btn small" id="csvBtn">⬇ Download CSV</button>
+      </div>
+      <div class="table-scroll">
+        <table id="dsTable">
+          <thead><tr>
+            <th>#</th><th>injected</th><th>verdict</th><th>score</th><th>mode</th>
+            <th title="pick_radius_mm">radius<br>mm</th><th title="cycle_time_s">cycle<br>s</th>
+            <th title="magnet_on_time_s">magnet t<br>s</th><th title="j2_peak_current_a">J2 peak<br>A</th>
+            <th title="carry_mean_current_a">carry<br>A</th><th title="lift_current_delta_a">lift Δ<br>A</th>
+            <th title="carry_current_drop_a">drop<br>A</th><th title="servo_bus_voltage_min_v">V min<br>V</th>
+            <th title="magnet_mean_current_a">magnet<br>A</th>
+          </tr></thead>
+          <tbody id="dsBody">
+            <tr class="empty-row" id="dsEmpty"><td colspan="14">No finished cycle yet — the first row appears when the running cycle completes.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Top row of the table (once data arrives) is the <b>normal reference mean</b> from the 1,500-cycle study, for comparison.
+      The CSV uses the exact 9 column names — the same columns real INA219 logs from the arm will use.</p>
+    </section>
+
+    <section class="card" aria-label="Study results">
+      <h2>Study results <span class="tag">1,500 cycles · 1,320 normal + 180 faulty</span></h2>
+      <div class="table-scroll" style="max-height:none; border:0; border-radius:0;">
+        <table class="study-table">
+          <thead><tr><th>Method</th><th>Precision</th><th>Recall</th><th>F1</th><th>False<br>alarms</th></tr></thead>
+          <tbody>
+            <tr class="winner"><td><b>Isolation Forest</b><span class="params">300 trees · contamination 0.10</span></td>
+              <td>0.993</td><td>0.828</td><td><span class="f1bar"><i style="width:90%"></i></span><b>0.903</b></td><td>1</td></tr>
+            <tr><td>Local Outlier Factor<span class="params">50 neighbours · contamination 0.10</span></td>
+              <td>0.873</td><td>0.728</td><td><span class="f1bar"><i style="width:79%"></i></span>0.794</td><td>19</td></tr>
+            <tr><td>One-Class SVM<span class="params">RBF kernel · gamma = scale · nu 0.10</span></td>
+              <td>0.768</td><td>0.644</td><td><span class="f1bar"><i style="width:70%"></i></span>0.701</td><td>35</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="recall-rows" aria-label="Recall by fault type for Isolation Forest">
+        <div class="recall-row"><span>Weak grip</span><div class="bar"><i style="width:97.2%"></i></div><span class="rv">0.972</span></div>
+        <div class="recall-row"><span>Servo overload</span><div class="bar"><i style="width:97.2%"></i></div><span class="rv">0.972</span></div>
+        <div class="recall-row"><span>Magnet overheat</span><div class="bar"><i style="width:94.4%"></i></div><span class="rv">0.944</span></div>
+        <div class="recall-row"><span>Voltage sag</span><div class="bar"><i style="width:63.9%"></i></div><span class="rv">0.639</span></div>
+        <div class="recall-row"><span>Object slip</span><div class="bar"><i style="width:61.1%"></i></div><span class="rv">0.611</span></div>
+      </div>
+      <p class="note">Recall by fault type (Isolation Forest, 36 cycles each). Strong faults are caught almost fully; slip and voltage sag
+      overlap normal behaviour, so they are hardest. <span class="hl">Recall ceiling:</span> the 10% alert budget allows only 150 flags for
+      180 faults, so even a perfect model caps at 150/180 = <b>0.833</b> — we achieved 0.828, with just <b>1 false alarm</b>.</p>
+      <p class="note"><b>Elbow + K-Means (K = 4)</b> found the four operating modes without labels — see the cluster graph below.
+      <b>PCA</b> (2 components) was used only to plot the data — never for training.</p>
+    </section>
+  </div>
+
+  <!-- ============ K-Means cluster graph ============ -->
+  <section class="card cluster-card" aria-label="K-Means cluster graph of the four operating modes">
+    <h2>K-Means cluster graph <span class="tag">4 operating modes · found without labels · K = 4 by the elbow method</span></h2>
+    <div class="cluster-grid">
+      <div>
+        <canvas id="clusterCanvas" role="img" aria-label="Cluster graph: normal cycles plotted by pick radius versus carry current, colour-coded into four K-Means clusters — light-compact, light-extended, heavy-compact and heavy-extended — with diamond markers at each cluster centre"></canvas>
+        <div class="scatter-cap">720 normal cycles generated by this page's simulation physics, grouped by a K-Means
+        running in your browser on 3 features — pick radius, carry current, lift current delta. ◆ = cluster centre,
+        soft ellipse = cluster spread. <span id="clusterLiveNote">Cycles you run above appear here as shaped markers — the latest one is labelled.</span></div>
+        <div class="cluster-live" id="clusterLiveReadout" aria-live="polite">Run any condition above — normal, weak grip,
+        object slip, servo overload, magnet overheat or voltage sag — and this line will say exactly where that cycle
+        landed on the cluster graph, and why.</div>
+        <div class="cond-guide" aria-label="Where each condition lands on the cluster graph">
+          <div class="cond" id="cond-normal"><span class="sym" style="color:#34d399">●</span><span><span class="cn">Normal</span>Inside its own mode cluster.</span><span class="done"></span></div>
+          <div class="cond" id="cond-weak"><span class="sym" style="color:#fb7185">▼</span><span><span class="cn">Weak grip</span>Below all clusters — object never picked, carry current collapses.</span><span class="done"></span></div>
+          <div class="cond" id="cond-slip"><span class="sym" style="color:#fb923c">✕</span><span><span class="cn">Object slip</span>Falls below its own cluster — load lost mid-carry, so a heavy cycle can land near the light cluster.</span><span class="done"></span></div>
+          <div class="cond" id="cond-overload"><span class="sym" style="color:#f87171">■</span><span><span class="cn">Servo overload</span>Far right, outside every cluster — stretched radius (~184 mm), carry current usually spikes high too.</span><span class="done"></span></div>
+          <div class="cond" id="cond-overheat"><span class="sym" style="color:#facc15">▲</span><span><span class="cn">Magnet overheat</span>Inside its cluster on these two axes — its fault is magnet on-time ↑ and coil current ↓, which are not plotted here. The Isolation Forest still catches it from all 9 features.</span><span class="done"></span></div>
+          <div class="cond" id="cond-sag"><span class="sym" style="color:#c4b5fd">✚</span><span><span class="cn">Voltage sag</span>At the lower edge of its cluster — its fault is bus voltage ↓, which is not an axis here. The forest catches it from all 9 features.</span><span class="done"></span></div>
+        </div>
+      </div>
+      <div>
+        <div class="cluster-legend" id="clusterLegend" aria-label="Cluster summary"></div>
+        <canvas id="elbowCanvas" role="img" aria-label="Elbow method chart: K-Means inertia falling as K increases from 1 to 8, with the bend highlighted at K equals 4"></canvas>
+        <div class="scatter-cap">Elbow method — inertia (within-cluster spread) vs number of clusters K.
+        The curve bends at <b style="color:var(--amber)">K = 4</b>: beyond that, extra clusters barely improve the grouping.</div>
+        <p class="note"><b>What this shows:</b> normal behaviour is not one blob — it is <b>four separate groups</b>:
+        light/heavy object × compact/extended radius. K-Means found them <b>without labels and without ever being told
+        the object mass</b> — heavy cycles simply carry more current. This is also why One-Class SVM was weakest: one
+        boundary cannot fit four separate shapes.</p>
+        <p class="note">In the 1,500-cycle study the same clustering of the 1,350 predicted-normal cycles gave
+        Light–compact <b>340</b>, Light–extended <b>362</b>, Heavy–compact <b>296</b>, Heavy–extended <b>352</b> cycles.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ explanation ============ -->
+  <section class="card explain" aria-label="Explanation">
+    <h2>What this project is — in one minute</h2>
+    <div class="explain-grid">
+      <div class="ex">
+        <h3><span class="n">01</span>The problem</h3>
+        <p>The arm can fail silently — weak grip, object slips, magnet overheats, voltage sags. We want the arm itself to say
+        <b>“this cycle was faulty, retry”</b>, using only the current and voltage readings it already has. No extra sensors.</p>
+      </div>
+      <div class="ex">
+        <h3><span class="n">02</span>Why unsupervised</h3>
+        <p>Real fault data is rare and unlabelled. So the model <b>learns what a normal cycle looks like</b> and flags anything
+        different — including fault types it has never seen. Labels were used only afterwards, to score the result.</p>
+      </div>
+      <div class="ex">
+        <h3><span class="n">03</span>Parameters &amp; honesty of features</h3>
+        <p>All three methods shared the same alert budget: <code>contamination = 0.10</code> (flag the 10% most suspicious cycles),
+        so the comparison is fair. <b>Payload mass is deliberately excluded</b> — the arm cannot weigh the object, so using it
+        would be label leakage (cheating).</p>
+      </div>
+      <div class="ex">
+        <h3><span class="n">04</span>Where the data comes from</h3>
+        <p>Not downloaded — no public dataset exists for our arm. This is <b>physics-informed synthetic data</b>: generated from our
+        own design values (8.6 s cycle, stations, 150 g payload, torque constant 7 kgf·cm/A) and, on this page, collected live
+        from the simulation. It <b>validates the pipeline, not the hardware</b>. The same 9 columns accept real INA219 logs
+        directly once the arm is logging cycles.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    GRAVITY — 4-DOF robotic arm for automated metallic object handling · Team 10, KLE Tech<br>
+    Simulation and detection run entirely in your browser; nothing here is measured hardware data.
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   GRAVITY live simulation + Isolation Forest anomaly detection.
+   One physics model drives everything: the animation, the sensor
+   signals, the training data, and the 9 features of each cycle.
+   ================================================================ */
+
+/* ---------- small utilities ---------- */
+function mulberry32(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0;
+  var t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t;
+  return ((t^t>>>14)>>>0)/4294967296; }; }
+function makeRng(rand){ return { next:rand,
+  range:function(a,b){ return a+rand()*(b-a); },
+  gauss:function(mu,sd){ var u=0,v=0; while(!u)u=rand(); while(!v)v=rand();
+    return mu+sd*Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); } }; }
+var liveRng = makeRng(Math.random);
+function clamp(x,a,b){ return Math.max(a,Math.min(b,x)); }
+function mean(a){ return a.length? a.reduce(function(s,x){return s+x;},0)/a.length : 0; }
+function fmt(x,d){ return (x==null||isNaN(x))? "–" : x.toFixed(d); }
+
+/* ---------- constants from the project ---------- */
+var FEATURES = [
+  { key:"pick_radius_mm",        ref:165.18, dec:1, sd:13,   src:"controller", why:"Where the object was picked. Stretched pose → overload." },
+  { key:"cycle_time_s",          ref:8.519,  dec:2, sd:0.38, src:"controller", why:"Full cycle duration. Faults slow the arm down." },
+  { key:"magnet_on_time_s",      ref:4.005,  dec:2, sd:0.20, src:"controller", why:"How long the coil stayed on. Long → overheating." },
+  { key:"j2_peak_current_a",     ref:0.880,  dec:3, sd:0.15, src:"INA219",     why:"Peak shoulder-servo current during the cycle." },
+  { key:"carry_mean_current_a",  ref:2.081,  dec:3, sd:0.30, src:"INA219",     why:"Mean servo-rail current while carrying the load." },
+  { key:"lift_current_delta_a",  ref:0.925,  dec:3, sd:0.17, src:"INA219",     why:"Carry minus return current — proves the object was picked." },
+  { key:"carry_current_drop_a",  ref:0.050,  dec:3, sd:0.035,src:"INA219",     why:"Sudden current step mid-carry — object slipped." },
+  { key:"servo_bus_voltage_min_v",ref:7.166, dec:3, sd:0.06, src:"INA219",     why:"Lowest bus voltage. Deep dip → voltage sag." },
+  { key:"magnet_mean_current_a", ref:0.459,  dec:3, sd:0.032,src:"INA219",     why:"Mean coil current. Low → weak grip or hot coil." }
+];
+var MODES = [
+  { id:"LC", name:"Light–compact",   radius:151.88, carry:1.78, lift:0.69, mass:[45,85],   rad:[148,157] },
+  { id:"LE", name:"Light–extended",  radius:177.11, carry:1.96, lift:0.73, mass:[45,85],   rad:[172,182] },
+  { id:"HC", name:"Heavy–compact",   radius:152.87, carry:2.18, lift:1.09, mass:[118,150], rad:[148,157] },
+  { id:"HE", name:"Heavy–extended",  radius:176.30, carry:2.41, lift:1.19, mass:[118,150], rad:[172,182] }
+];
+var FAULT_NAMES = { normal:"Normal", weak:"Weak grip", slip:"Object slip",
+                    overload:"Servo overload", overheat:"Magnet overheat", sag:"Voltage sag" };
+/* one marker shape + colour per condition, so live cycles stay
+   tellable apart on the cluster graph even where they overlap */
+var FAULT_COLORS = { normal:"#34d399", weak:"#fb7185", slip:"#fb923c",
+                     overload:"#f87171", overheat:"#facc15", sag:"#c4b5fd" };
+var FAULT_SYMBOLS = { normal:"●", weak:"▼", slip:"✕", overload:"■", overheat:"▲", sag:"✚" };
+var PHASES = ["Approach","Pick","Lift","Carry","Place","Return"];
+
+/* ---------- arm geometry ---------- */
+var L1=140, L2=130, SHOULDER_Z=82, TOOL=48;           // mm
+var PICK_ANG=-52, PLACE_ANG=52;                        // J1 station angles, deg
+function ik(R,Z){ /* tool tip at radial R, height Z -> joint positions (radial, height) */
+  var wx=R, wz=Z+TOOL, dx=wx, dz=wz-SHOULDER_Z;
+  var d=clamp(Math.hypot(dx,dz), 40, L1+L2-2);
+  var a2=Math.atan2(dz,dx)+Math.acos(clamp((L1*L1+d*d-L2*L2)/(2*L1*d),-1,1));
+  var ex=L1*Math.cos(a2), ez=SHOULDER_Z+L1*Math.sin(a2);
+  var a3=Math.atan2(wz-ez, wx-ex);
+  return { shoulder:{r:0,z:SHOULDER_Z}, elbow:{r:ex,z:ez}, wrist:{r:wx,z:wz}, tip:{r:R,z:Z},
+           j2:a2*180/Math.PI, j3:(a3-a2)*180/Math.PI, j4:(-90-a3*180/Math.PI) };
+}
+
+/* ---------- cycle timeline ----------
+   Keyframe segments; nominal total 8.6 s, magnet on-time 4.0 s.
+   Faults change durations / radius / events, so the animation,
+   the signals and the features all show the same fault.        */
+function buildTimeline(cfg, rng){
+  var fault=cfg.fault;
+  var effR = fault==="overload" ? 184+rng.gauss(0,1.2) : cfg.radius+rng.gauss(0,0.8);
+  var tempo = 1+rng.gauss(0,0.012);
+  var slow  = fault==="overload" ? 1.22 : fault==="sag" ? 1.10 : fault==="overheat" ? 1.07 : 1;
+  var home={j1:0,R:92,Z:135}, abovePick={j1:PICK_ANG,R:effR,Z:118},
+      pickDown={j1:PICK_ANG,R:effR,Z:37}, liftUp={j1:PICK_ANG,R:effR,Z:122},
+      abovePlace={j1:PLACE_ANG,R:effR,Z:122}, placeDown={j1:PLACE_ANG,R:effR,Z:37},
+      placeUp={j1:PLACE_ANG,R:effR,Z:118};
+  var segs=[];
+  function seg(dur,phase,from,to){ segs.push({dur:dur*tempo,phase:phase,from:from,to:to}); }
+  seg(1.4*slow,"Approach",home,abovePick);
+  seg(0.9*slow,"Pick",abovePick,pickDown);
+  seg(fault==="weak"?1.3:0.5,"Pick",pickDown,pickDown);            // dwell (weak grip: retry pause)
+  seg(1.0*slow,"Lift",pickDown,liftUp);
+  seg((fault==="slip"?2.1:1.6)*slow,"Carry",liftUp,abovePlace);    // slip: hesitation after drop
+  seg(0.9*slow,"Place",abovePlace,placeDown);
+  seg(fault==="overheat"?1.4:0.3,"Place",placeDown,placeDown);      // overheat: magnet held on
+  seg(0.7*slow,"Place",placeDown,placeUp);
+  seg(1.3*slow,"Return",placeUp,home);
+  var t=0; segs.forEach(function(s){ s.t0=t; t+=s.dur; s.t1=t; });
+  var pickLowerEnd=segs[1].t1, dwellEnd=segs[2].t1;
+  var magnetOn  = pickLowerEnd;   // weak grip: energised, retry dwell, still cannot hold
+  var magnetOff = segs[5].t1 + (fault==="overheat" ? segs[6].dur : 0);
+  var carrySeg=segs[4];
+  return { segs:segs, duration:t, effR:effR, magnetOn:magnetOn, magnetOff:magnetOff,
+           attach: fault!=="weak",
+           slipTime: fault==="slip" ? carrySeg.t0+carrySeg.dur*rng.range(0.42,0.62) : null,
+           strength: rng.range(0.8,1.2) };
+}
+function poseAt(tl,t){
+  var s=tl.segs[tl.segs.length-1];
+  for(var i=0;i<tl.segs.length;i++){ if(t<=tl.segs[i].t1){ s=tl.segs[i]; break; } }
+  var u=s.dur>0? clamp((t-s.t0)/s.dur,0,1):1;
+  var e=u*u*(3-2*u), de=(6*u-6*u*u)/s.dur;
+  function L(a,b){ return a+(b-a)*e; }
+  function V(a,b){ return (b-a)*de; }
+  var magnetOn = t>=tl.magnetOn && t<tl.magnetOff;
+  var attached = tl.attach && t>=tl.magnetOn && t<tl.magnetOff &&
+                 (tl.slipTime==null || t<tl.slipTime);
+  return { j1:L(s.from.j1,s.to.j1), R:L(s.from.R,s.to.R), Z:L(s.from.Z,s.to.Z),
+           vj1:V(s.from.j1,s.to.j1), vR:V(s.from.R,s.to.R), vZ:V(s.from.Z,s.to.Z),
+           phase:s.phase, magnetOn:magnetOn, attached:attached };
+}
+
+/* ---------- sensor physics ----------
+   Gravity torque at each pitch joint from link + payload masses;
+   servo current = torque / 7 kgf·cm/A (SER0066 torque constant).
+   Rail = sum of joint currents + electronics. Bus voltage sags
+   with rail current. Magnet coil ~0.46 A, fault-modified.      */
+function sensorAt(cfg,tl,pose,t,rng){
+  var g=ik(pose.R,pose.Z);
+  var payload=pose.attached? cfg.mass/1000 : 0;             // kg
+  var mUpper=0.18,mFore=0.13,mTool=0.11;
+  var xU=(g.shoulder.r+g.elbow.r)/2/10, xF=(g.elbow.r+g.wrist.r)/2/10,
+      xT=pose.R/10, xE=g.elbow.r/10;                       // cm
+  var tau2=mUpper*xU+mFore*xF+mTool*xT+payload*xT;           // kgf·cm
+  var tau3=mFore*(xF-xE)+mTool*(xT-xE)+payload*(xT-xE);
+  var dyn=1+clamp(Math.abs(pose.vZ)/900,0,0.10)+(pose.vZ>5&&pose.attached?0.05:0);
+  var j2=Math.max(0.07,tau2/7)*dyn;
+  var j3=Math.max(0.06,tau3/7)*dyn;
+  var j1c=0.20+Math.min(Math.abs(pose.vj1)/65,1)*(0.16+payload*0.9);
+  var j4=0.08+payload*0.8;
+  var rail=0.32+j1c+j2+j3+j4;
+  if(cfg.fault==="overload") rail*=1.16*tl.strength, j2*=1.22*tl.strength;
+  if(cfg.fault==="sag") rail*=0.97;
+  rail+=rng.gauss(0,0.022); j2+=rng.gauss(0,0.012);
+
+  var magnet=0;
+  if(pose.magnetOn){
+    magnet=0.459;
+    if(cfg.fault==="weak") magnet=0.30*tl.strength;
+    if(cfg.fault==="overheat"){
+      var p=clamp((t-tl.magnetOn)/Math.max(0.1,tl.magnetOff-tl.magnetOn),0,1);
+      magnet=0.52-0.26*p;                                   // hot coil: resistance up, current down
+    }
+    if(cfg.fault==="sag"&&(pose.phase==="Lift"||pose.phase==="Carry")) magnet*=0.87;
+    magnet+=rng.gauss(0,0.008);
+  }
+  var bus=7.32-rail*0.065+rng.gauss(0,0.012);
+  if(cfg.fault==="sag"&&(pose.phase==="Lift"||pose.phase==="Carry"))
+    bus-=0.26*tl.strength;
+  if(cfg.fault==="overload") bus-=0.05;
+  if(cfg.fault==="overheat"&&pose.magnetOn) bus-=0.06;   // hot driver droops the shared supply
+  return { rail:rail, j2:j2, magnet:magnet, bus:bus, angles:g };
+}
+
+/* ---------- feature extraction from recorded samples ---------- */
+function extractFeatures(samples,cfg,tl,rng){
+  var carry=samples.filter(function(s){return s.phase==="Carry";});
+  var ret  =samples.filter(function(s){return s.phase==="Return";});
+  var carryMean=mean(carry.map(function(s){return s.rail;}));
+  var returnMean=mean(ret.map(function(s){return s.rail;}));
+  /* largest sustained step down of rail current during carry */
+  var drop=0, W=0.35;
+  var c0=carry.length?carry[0].t:0, c1=carry.length?carry[carry.length-1].t:0;
+  for(var i=0;i<carry.length;i++){
+    var t=carry[i].t, before=[],after=[];
+    if(t<c0+0.35||t>c1-0.35) continue;
+    for(var k=0;k<carry.length;k++){
+      if(carry[k].t>=t-W&&carry[k].t<t) before.push(carry[k].rail);
+      if(carry[k].t>=t&&carry[k].t<t+W) after.push(carry[k].rail);
+    }
+    if(before.length>2&&after.length>2) drop=Math.max(drop,mean(before)-mean(after));
+  }
+  var magSamples=samples.filter(function(s){return s.magnet>0.05;});
+  return [
+    tl.effR+rng.gauss(0,0.5),
+    tl.duration,
+    tl.magnetOff-tl.magnetOn,
+    Math.max.apply(null,samples.map(function(s){return s.j2;})),
+    carryMean,
+    carryMean-returnMean,
+    Math.max(0,drop),
+    Math.min.apply(null,samples.map(function(s){return s.bus;})),
+    mean(magSamples.map(function(s){return s.magnet;}))
+  ];
+}
+/* headless run of the same physics (training / calibration data) */
+function simulateCycle(cfg,rng){
+  var tl=buildTimeline(cfg,rng), samples=[], dt=0.05;
+  for(var t=0;t<=tl.duration;t+=dt){
+    var pose=poseAt(tl,t), s=sensorAt(cfg,tl,pose,t,rng);
+    samples.push({t:t,phase:pose.phase,rail:s.rail,j2:s.j2,magnet:s.magnet,bus:s.bus});
+  }
+  return extractFeatures(samples,cfg,tl,rng);
+}
+
+/* ---------- Isolation Forest (implemented in-page) ----------
+   Random trees keep splitting the data; a faulty cycle is
+   isolated in very few splits, a normal one needs many.
+   Score = 2^(-average path length / c(subsample)).          */
+function cFactor(n){ if(n<=1) return 0;
+  var H=Math.log(n-1)+0.5772156649; return 2*H-2*(n-1)/n; }
+function buildTree(data,depth,rng,maxDepth){
+  if(data.length<=1||depth>=maxDepth) return {leaf:data.length};
+  for(var tries=0;tries<12;tries++){
+    var f=Math.floor(rng.next()*data[0].length);
+    var mn=Infinity,mx=-Infinity,i;
+    for(i=0;i<data.length;i++){ mn=Math.min(mn,data[i][f]); mx=Math.max(mx,data[i][f]); }
+    if(mx-mn<1e-9) continue;
+    var split=mn+rng.next()*(mx-mn), left=[],right=[];
+    for(i=0;i<data.length;i++) (data[i][f]<split?left:right).push(data[i]);
+    if(!left.length||!right.length) continue;
+    return {f:f,split:split,left:buildTree(left,depth+1,rng,maxDepth),
+            right:buildTree(right,depth+1,rng,maxDepth)};
+  }
+  return {leaf:data.length};
+}
+function pathLength(x,node,depth){
+  if(node.leaf!=null) return depth+cFactor(node.leaf);
+  return pathLength(x, x[node.f]<node.split?node.left:node.right, depth+1);
+}
+var forest={trees:[],threshold:0.56,subsample:256};
+function anomalyScore(x){
+  if(!forest.trees.length) return 0;
+  var avg=mean(forest.trees.map(function(tr){return pathLength(x,tr,0);}));
+  return Math.pow(2,-avg/cFactor(forest.subsample));
+}
+function randomNormalCfg(rng){
+  if(rng.next()<0.25) return {fault:"normal",mass:rng.range(45,150),radius:rng.range(150,180)};
+  var m=MODES[Math.floor(rng.next()*4)];
+  return {fault:"normal",mass:rng.range(m.mass[0],m.mass[1]),radius:rng.range(m.rad[0],m.rad[1])};
+}
+function trainForest(){
+  var rng=makeRng(mulberry32(20261221)), i;
+  var train=[];
+  for(i=0;i<800;i++) train.push(simulateCycle(randomNormalCfg(rng),rng));
+  var maxDepth=Math.ceil(Math.log2(forest.subsample));
+  for(i=0;i<300;i++){
+    var sub=[];
+    for(var k=0;k<forest.subsample;k++) sub.push(train[Math.floor(rng.next()*train.length)]);
+    forest.trees.push(buildTree(sub,0,rng,maxDepth));
+  }
+  /* Alert threshold from the contamination = 0.10 budget: flag the
+     10% most anomalous of a calibration mix (90% normal / 10% faulty).
+     Trees themselves were trained only on normal cycles. */
+  var faults=["weak","slip","overload","overheat","sag"], scores=[];
+  for(i=0;i<600;i++){
+    var cfg;
+    if(i<540) cfg=randomNormalCfg(rng);
+    else cfg={fault:faults[i%5],mass:rng.range(60,145),radius:rng.range(152,177)};
+    scores.push(anomalyScore(simulateCycle(cfg,rng)));
+  }
+  scores.sort(function(a,b){return a-b;});
+  forest.threshold=scores[Math.floor(0.90*scores.length)];
+}
+
+/* ---------- mode classification + explanation ---------- */
+function classifyMode(f){
+  var best=MODES[0],bd=Infinity;
+  MODES.forEach(function(m){
+    var d=Math.pow((f[0]-m.radius)/13,2)+Math.pow((f[4]-m.carry)/0.30,2)+Math.pow((f[5]-m.lift)/0.25,2);
+    if(d<bd){bd=d;best=m;}
+  });
+  return best;
+}
+function deviations(f,mode){
+  var exp=[mode.radius,FEATURES[1].ref,FEATURES[2].ref,FEATURES[3].ref,mode.carry,mode.lift,
+           FEATURES[6].ref,FEATURES[7].ref,FEATURES[8].ref];
+  var sd=[6,FEATURES[1].sd,FEATURES[2].sd,FEATURES[3].sd,0.13,0.11,FEATURES[6].sd,FEATURES[7].sd,FEATURES[8].sd];
+  return f.map(function(v,i){ return (v-exp[i])/sd[i]; });
+}
+var REASONS=[
+  ["pick radius is stretched far beyond the station — the arm is reaching too far (overload pose)",
+   "pick radius is unusually compact"],
+  ["the cycle took much longer than the 8.6 s nominal — the arm struggled or waited",
+   "the cycle finished unusually fast"],
+  ["the magnet stayed on far too long — coil overheating risk",
+   "the magnet released unusually early"],
+  ["shoulder-servo current peaked very high — servo overload under load",
+   "shoulder-servo current stayed unusually low"],
+  ["carry current is far above the mode's normal — heavy strain while carrying",
+   "carry current is well below normal — the expected load seems missing"],
+  ["lift current barely rose above return current — the object was probably not picked (weak grip)",
+   "lift current rose far more than normal for this mode"],
+  ["a sudden current drop mid-carry — the object most likely slipped from the magnet",
+   "carry current was unusually steady"],
+  ["bus voltage sagged deep under load — supply could not hold the rail",
+   "bus voltage stayed unusually high"],
+  ["magnet coil current is low — weak grip, or a hot coil whose resistance has risen",
+   "magnet coil current is unusually high"]
+];
+function explain(f,mode,anomaly,injected){
+  var z=deviations(f,mode);
+  var order=z.map(function(v,i){return i;}).sort(function(a,b){return Math.abs(z[b])-Math.abs(z[a]);});
+  var top=order[0], msg=REASONS[top][z[top]>=0?0:1];
+  if(top===5&&z[top]>=0) msg=REASONS[5][1];
+  if(top===5&&z[top]<0)  msg=REASONS[5][0];
+  var s;
+  if(anomaly){
+    s="Flagged mainly because "+msg+".";
+    if(Math.abs(z[order[1]])>2.2) s+=" Also, "+REASONS[order[1]][z[order[1]]>=0?0:1]+".";
+    if(injected==="normal") s+=" (False alarm — this cycle was injected as normal; the alert budget allows a few.)";
+  }else{
+    if(injected!=="normal")
+      s="Missed: a "+FAULT_NAMES[injected].toLowerCase()+" fault was injected, but its features overlapped the normal "+
+        mode.name.toLowerCase()+" pattern — exactly why slip and voltage sag are the hardest faults in the study.";
+    else if(Math.abs(z[top])>1.9)
+      s="Within the normal "+mode.name.toLowerCase()+" pattern overall. Closest watch item: "+msg+".";
+    else
+      s="All nine features sit inside the normal "+mode.name.toLowerCase()+" pattern — currents, timing and voltage all as expected.";
+  }
+  return {text:s,z:z};
+}
+
+/* ---------- page state ---------- */
+var $=function(id){return document.getElementById(id);};
+var S={ playing:false, speed:1, auto:false, cycleNo:0, t:0, simClock:0,
+        cfg:{fault:"normal",mass:130,radius:155}, tl:null, samples:[], chart:[],
+        dataset:[], counters:{tp:0,fn:0,fp:0,tn:0}, selectedFault:"normal",
+        finished:true, ema:{rail:0,j2:0,magnet:0,bus:7.3}, frame:0 };
+S.tl=buildTimeline(S.cfg,liveRng);
+
+function startCycle(){
+  S.cfg={ fault:S.selectedFault,
+          mass:parseFloat($("massSlider").value),
+          radius:parseFloat($("radiusSlider").value) };
+  S.tl=buildTimeline(S.cfg,liveRng);
+  S.cycleNo++; S.t=0; S.samples=[]; S.finished=false; S.playing=true;
+  $("headCycle").textContent="Cycle "+S.cycleNo;
+  $("phaseCycle").textContent="#"+S.cycleNo+" · "+FAULT_NAMES[S.cfg.fault];
+  updatePlayBtn();
+  clusterRunningNote();
+}
+function updatePlayBtn(){
+  $("playBtn").innerHTML=S.playing? "❚❚ Pause" : "▶ Play";
+  $("playBtn").setAttribute("aria-pressed",S.playing?"true":"false");
+}
+
+function finishCycle(){
+  S.finished=true;
+  var f=extractFeatures(S.samples,S.cfg,S.tl,liveRng);
+  var score=anomalyScore(f), anomaly=score>=forest.threshold;
+  var mode=classifyMode(f), ex=explain(f,mode,anomaly,S.cfg.fault);
+  var row={n:S.cycleNo,fault:S.cfg.fault,anomaly:anomaly,score:score,mode:mode,features:f,z:ex.z};
+  S.dataset.push(row);
+  if(S.cfg.fault!=="normal") anomaly?S.counters.tp++:S.counters.fn++;
+  else anomaly?S.counters.fp++:S.counters.tn++;
+
+  var vw=$("verdictWord");
+  vw.textContent=anomaly?"⚠ ANOMALY":"✓ NORMAL";
+  vw.className="verdict-word "+(anomaly?"anomaly":"normal");
+  $("modeName").textContent=mode.name;
+  $("verdictReason").textContent="Cycle #"+S.cycleNo+" ("+FAULT_NAMES[S.cfg.fault]+" injected): "+ex.text;
+  $("scoreVal").textContent=fmt(score,3);
+  $("gaugeFill").style.width=(score*100).toFixed(1)+"%";
+  $("cTP").textContent=S.counters.tp; $("cFN").textContent=S.counters.fn;
+  $("cFP").textContent=S.counters.fp; $("cTN").textContent=S.counters.tn;
+  var c=S.counters, prec=(c.tp+c.fp)?(c.tp/(c.tp+c.fp)):null, rec=(c.tp+c.fn)?(c.tp/(c.tp+c.fn)):null;
+  $("liveMetrics").textContent="live so far: precision "+(prec==null?"—":fmt(prec,3))+
+    " · recall "+(rec==null?"—":fmt(rec,3))+" · "+S.dataset.length+" cycle"+(S.dataset.length===1?"":"s")+" judged";
+  updateFeatureGrid(row); appendTableRow(row); drawScatter(); drawCluster();
+  clusterFinishedNote(row);
+  $("phaseName").textContent="Complete";
+  markPhaseBar(null);
+  if(S.auto){ setTimeout(function(){ if(S.auto&&S.finished) startCycle(); },1100); }
+  else { S.playing=false; updatePlayBtn(); }
+}
+
+/* ---------- feature grid + dataset table ---------- */
+function buildFeatureGrid(){
+  var html="";
+  FEATURES.forEach(function(ft,i){
+    html+='<div class="feat" id="feat'+i+'"><div class="fname">'+ft.key+
+      ' <span style="color:var(--faint)">· '+ft.src+'</span></div>'+
+      '<div class="fvals"><span class="fval" id="fval'+i+'">—</span>'+
+      '<span class="fref">normal ≈ '+fmt(ft.ref,ft.dec)+'</span>'+
+      '<span class="fdelta" id="fdelta'+i+'"></span></div>'+
+      '<div class="fwhy">'+ft.why+'</div></div>';
+  });
+  $("featGrid").innerHTML=html;
+}
+function updateFeatureGrid(row){
+  FEATURES.forEach(function(ft,i){
+    $("fval"+i).textContent=fmt(row.features[i],ft.dec);
+    var z=row.z[i];
+    $("fdelta"+i).textContent=(z>=0?"+":"")+fmt(z,1)+"σ";
+    $("feat"+i).className="feat"+(Math.abs(z)>3.4?" dev2":Math.abs(z)>2.2?" dev":"");
+  });
+}
+var refRowInserted=false;
+function appendTableRow(row){
+  var body=$("dsBody"), empty=$("dsEmpty");
+  if(empty) empty.remove();
+  if(!refRowInserted){
+    refRowInserted=true;
+    var tr=document.createElement("tr"); tr.className="ref-row";
+    tr.innerHTML="<td>REF</td><td>normal mean</td><td>—</td><td>—</td><td>—</td>"+
+      FEATURES.map(function(ft){return "<td>"+fmt(ft.ref,ft.dec)+"</td>";}).join("");
+    body.appendChild(tr);
+  }
+  var tr2=document.createElement("tr");
+  var cells="<td>"+row.n+"</td><td>"+FAULT_NAMES[row.fault]+"</td>"+
+    '<td><span class="pill '+(row.anomaly?"bad":"ok")+'">'+(row.anomaly?"ANOMALY":"NORMAL")+"</span></td>"+
+    "<td>"+fmt(row.score,3)+"</td><td>"+row.mode.id+"</td>";
+  FEATURES.forEach(function(ft,i){
+    var z=Math.abs(row.z[i]);
+    cells+='<td class="'+(z>3.4?"cell-dev2":z>2.2?"cell-dev":"")+'">'+fmt(row.features[i],ft.dec)+"</td>";
+  });
+  tr2.innerHTML=cells; body.appendChild(tr2);
+  $("dsCount").textContent=S.dataset.length+" cycle"+(S.dataset.length===1?"":"s")+" collected";
+  var sc=body.closest(".table-scroll"); sc.scrollTop=sc.scrollHeight;
+}
+$("csvBtn").addEventListener("click",function(){
+  var head="cycle,fault_injected,verdict,anomaly_score,operating_mode,"+
+    FEATURES.map(function(f){return f.key;}).join(",");
+  var lines=S.dataset.map(function(r){
+    return [r.n,r.fault,r.anomaly?"ANOMALY":"NORMAL",fmt(r.score,4),r.mode.name]
+      .concat(r.features.map(function(v){return fmt(v,4);})).join(",");
+  });
+  var blob=new Blob([[head].concat(lines).join("\n")],{type:"text/csv"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download="gravity_live_cycles.csv"; a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+});
+
+/* ---------- canvas helpers ---------- */
+function fitCanvas(cv){
+  var dpr=window.devicePixelRatio||1, w=cv.clientWidth, h=cv.clientHeight;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
+    cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  }
+  var ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx:ctx,w:w,h:h};
+}
+
+/* ---------- arm rendering (pseudo-3D) ---------- */
+function objectState(pose){
+  var tl=S.tl,t=S.t;
+  if(t<tl.magnetOn) return {r:tl.effR,ang:PICK_ANG,z:17,attached:false};
+  if(pose.attached) return {r:pose.R,ang:pose.j1,z:pose.Z-17,attached:true};
+  if(tl.slipTime!=null&&t>=tl.slipTime){
+    var sp=poseAt(tl,tl.slipTime), dt=t-tl.slipTime;
+    var z=Math.max(17,(sp.Z-17)-4900*dt*dt);
+    if(z===17&&dt<0.42) z=17+Math.abs(Math.sin(dt*22))*4*(0.42-dt);   // small bounce
+    return {r:sp.R,ang:sp.j1,z:z,attached:false};
+  }
+  if(S.cfg.fault==="weak") return {r:tl.effR,ang:PICK_ANG,z:17,attached:false};
+  return {r:tl.effR,ang:PLACE_ANG,z:17,attached:false};
+}
+function drawArm(pose,sens){
+  var cv=$("simCanvas"), F=fitCanvas(cv), ctx=F.ctx,W=F.w,H=F.h;
+  ctx.clearRect(0,0,W,H);
+  var s=Math.min(W/620,H/395), cx=W*0.40, groundY=H*0.795;
+  function P(radial,angDeg,z){
+    var a=angDeg*Math.PI/180, X=radial*Math.cos(a), Y=radial*Math.sin(a);
+    return {x:cx+(X-Y*0.42)*s, y:groundY+Y*0.30*s-z*s};
+  }
+  /* floor grid */
+  ctx.lineWidth=1;
+  [90,140,190].forEach(function(r){
+    ctx.beginPath();
+    for(var a=0;a<=360;a+=6){ var p=P(r,a,0); a===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y); }
+    ctx.strokeStyle="rgba(120,160,220,0.13)"; ctx.stroke();
+  });
+  for(var a2=-90;a2<=90;a2+=30){
+    var p0=P(30,a2,0),p1=P(198,a2,0);
+    ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y);
+    ctx.strokeStyle="rgba(120,160,220,0.08)";ctx.stroke();
+  }
+  /* stations */
+  function station(ang,label,color){
+    var p=P(S.tl.effR,ang,0);
+    ctx.beginPath();ctx.ellipse(p.x,p.y,36*s,13*s,0,0,Math.PI*2);
+    ctx.fillStyle="rgba(16,30,52,0.9)";ctx.fill();
+    ctx.strokeStyle=color;ctx.lineWidth=1.6;ctx.stroke();
+    ctx.beginPath();ctx.ellipse(p.x,p.y,20*s,7.5*s,0,0,Math.PI*2);
+    ctx.strokeStyle="rgba(160,190,230,0.35)";ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle=color;ctx.font="600 "+Math.max(10,11*s)+"px IBM Plex Mono, monospace";
+    ctx.textAlign="center";ctx.fillText(label,p.x,p.y+26*s);
+    return p;
+  }
+  var pickP=station(PICK_ANG,"PICK","#2dd4ee");
+  station(PLACE_ANG,"PLACE","#34d399");
+  /* radius dimension */
+  var base=P(0,0,0);
+  ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(base.x,base.y);ctx.lineTo(pickP.x,pickP.y);
+  ctx.strokeStyle="rgba(45,212,238,0.4)";ctx.lineWidth=1;ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle="rgba(150,200,230,0.85)";ctx.font="500 "+Math.max(10,11*s)+"px IBM Plex Mono, monospace";
+  ctx.fillText(S.tl.effR.toFixed(0)+" mm",(base.x+pickP.x)/2,(base.y+pickP.y)/2+16*s);
+
+  var obj=objectState(pose), objP=P(obj.r,obj.ang,obj.z);
+  function drawObject(){
+    var a=16*s, ox=a*0.55, oy=-a*0.55;
+    /* shadow */
+    var sh=P(obj.r,obj.ang,0);
+    ctx.beginPath();ctx.ellipse(sh.x,sh.y,20*s,7*s,0,0,Math.PI*2);
+    ctx.fillStyle="rgba(0,0,0,0.4)";ctx.fill();
+    var x=objP.x-a,y=objP.y-a,w=2*a,h=2*a;
+    ctx.beginPath(); /* side */
+    ctx.moveTo(x+w,y);ctx.lineTo(x+w+ox,y+oy);ctx.lineTo(x+w+ox,y+h+oy);ctx.lineTo(x+w,y+h);ctx.closePath();
+    ctx.fillStyle="#5b6b82";ctx.fill();
+    ctx.beginPath(); /* top */
+    ctx.moveTo(x,y);ctx.lineTo(x+ox,y+oy);ctx.lineTo(x+w+ox,y+oy);ctx.lineTo(x+w,y);ctx.closePath();
+    var grad=ctx.createLinearGradient(x,y+oy,x+w,y);
+    grad.addColorStop(0,"#c7d3e4");grad.addColorStop(1,"#8fa2ba");
+    ctx.fillStyle=grad;ctx.fill();
+    ctx.beginPath();ctx.rect(x,y,w,h);
+    var g2=ctx.createLinearGradient(x,y,x,y+h);
+    g2.addColorStop(0,"#93a6bf");g2.addColorStop(1,"#647691");
+    ctx.fillStyle=g2;ctx.fill();
+    ctx.strokeStyle=obj.attached?"rgba(245,166,35,0.9)":"rgba(20,32,52,0.8)";
+    ctx.lineWidth=obj.attached?2:1.2;ctx.strokeRect(x,y,w,h);
+    ctx.fillStyle="rgba(30,45,70,0.75)";ctx.font="600 "+Math.max(9,10*s)+"px IBM Plex Mono, monospace";
+    ctx.textAlign="center";ctx.fillText(S.cfg.mass+" g",objP.x,objP.y+4*s);
+  }
+  if(!obj.attached) drawObject();
+
+  /* base + turret */
+  ctx.beginPath();ctx.ellipse(base.x,base.y,44*s,15*s,0,0,Math.PI*2);
+  ctx.fillStyle="#131f36";ctx.fill();ctx.strokeStyle="#2a3d5f";ctx.lineWidth=1.4;ctx.stroke();
+  var tur=P(0,0,44);
+  ctx.fillStyle="#1a2a47";ctx.fillRect(base.x-24*s,tur.y,48*s,base.y-tur.y);
+  ctx.beginPath();ctx.ellipse(tur.x,tur.y,24*s,8.5*s,0,0,Math.PI*2);
+  ctx.fillStyle="#22365c";ctx.fill();ctx.strokeStyle="#35507f";ctx.stroke();
+  var dirP=P(40,pose.j1,44);
+  ctx.beginPath();ctx.moveTo(tur.x,tur.y);ctx.lineTo(dirP.x,dirP.y);
+  ctx.strokeStyle="#2dd4ee";ctx.lineWidth=2.4;ctx.stroke();
+
+  /* arm links */
+  var g=sens.angles;
+  var shake=(S.cfg.fault==="overload"&&(pose.phase==="Lift"||pose.phase==="Carry")&&!S.finished)
+    ? Math.sin(S.t*65)*1.6*S.tl.strength : 0;
+  var shP=P(g.shoulder.r,pose.j1,g.shoulder.z),
+      elP=P(g.elbow.r,pose.j1,g.elbow.z),
+      wrP=P(g.wrist.r,pose.j1,g.wrist.z),
+      tipP=P(g.tip.r,pose.j1,g.tip.z);
+  [elP,wrP,tipP].forEach(function(p){p.x+=shake;});
+  /* shoulder post */
+  ctx.beginPath();ctx.moveTo(tur.x,tur.y);ctx.lineTo(shP.x,shP.y);
+  ctx.strokeStyle="#2c4470";ctx.lineWidth=13*s;ctx.lineCap="round";ctx.stroke();
+  function link(p,q,width,color){
+    ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);
+    ctx.strokeStyle="#0d1830";ctx.lineWidth=(width+4)*s;ctx.lineCap="round";ctx.stroke();
+    ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);
+    ctx.strokeStyle=color;ctx.lineWidth=width*s;ctx.stroke();
+    ctx.beginPath();ctx.moveTo(p.x,p.y-2.5*s);ctx.lineTo(q.x,q.y-2.5*s);
+    ctx.strokeStyle="rgba(190,220,255,0.35)";ctx.lineWidth=2.2*s;ctx.stroke();
+  }
+  link(shP,elP,14,"#33507f");
+  link(elP,wrP,12,"#3d5d92");
+  link(wrP,tipP,6,"#54749f");
+  if(obj.attached) drawObject();
+  /* joints */
+  [[shP,"J2"],[elP,"J3"],[wrP,"J4"]].forEach(function(j){
+    ctx.beginPath();ctx.arc(j[0].x,j[0].y,10.5*s,0,Math.PI*2);
+    ctx.fillStyle="#16263f";ctx.fill();ctx.strokeStyle="#2dd4ee";ctx.lineWidth=1.8;ctx.stroke();
+    ctx.beginPath();ctx.arc(j[0].x,j[0].y,3.2*s,0,Math.PI*2);ctx.fillStyle="#2dd4ee";ctx.fill();
+    ctx.fillStyle="rgba(170,205,240,0.9)";ctx.font="600 "+Math.max(9.5,10.5*s)+"px IBM Plex Mono, monospace";
+    ctx.textAlign="left";ctx.fillText(j[1],j[0].x+13*s,j[0].y-8*s);
+  });
+  /* electromagnet */
+  var heat=0;
+  if(S.cfg.fault==="overheat"&&pose.magnetOn)
+    heat=clamp((S.t-S.tl.magnetOn)/Math.max(0.1,S.tl.magnetOff-S.tl.magnetOn),0,1);
+  if(pose.magnetOn){
+    var flick=S.cfg.fault==="weak"?0.55+0.3*Math.sin(S.t*26):1;
+    var glow=ctx.createRadialGradient(tipP.x,tipP.y,2,tipP.x,tipP.y,44*s);
+    var col=heat>0.35?"255,90,60":"245,166,35";
+    glow.addColorStop(0,"rgba("+col+","+(0.5*flick)+")");
+    glow.addColorStop(1,"rgba("+col+",0)");
+    ctx.fillStyle=glow;ctx.beginPath();ctx.arc(tipP.x,tipP.y,44*s,0,Math.PI*2);ctx.fill();
+  }
+  ctx.beginPath();ctx.ellipse(tipP.x,tipP.y,17*s,6*s,0,0,Math.PI*2);
+  ctx.fillStyle=pose.magnetOn?(heat>0.35?"#e0523d":"#f5a623"):"#42597d";ctx.fill();
+  ctx.strokeStyle="rgba(10,18,32,0.85)";ctx.lineWidth=1.2;ctx.stroke();
+  ctx.fillStyle=pose.magnetOn?"#ffd88a":"rgba(150,175,210,0.8)";
+  ctx.font="600 "+Math.max(9.5,10.5*s)+"px IBM Plex Mono, monospace";ctx.textAlign="left";
+  ctx.fillText(pose.magnetOn?"MAGNET ON":"magnet",tipP.x+21*s,tipP.y+4*s);
+  if(S.cfg.fault==="overload"&&!S.finished&&(pose.phase==="Lift"||pose.phase==="Carry")){
+    ctx.fillStyle="#fb923c";ctx.font="700 "+Math.max(11,12*s)+"px IBM Plex Sans, sans-serif";
+    ctx.textAlign="center";ctx.fillText("⚠ servo straining",elP.x,elP.y-26*s);
+  }
+}
+
+/* ---------- strip chart ---------- */
+function drawChart(){
+  var cv=$("chartCanvas"),F=fitCanvas(cv),ctx=F.ctx,W=F.w,H=F.h;
+  ctx.clearRect(0,0,W,H);
+  var L=36,R=44,T=16,B=24,pw=W-L-R,ph=H-T-B;
+  var win=13,tEnd=Math.max(S.simClock,win),t0=tEnd-win;
+  function X(tc){return L+(tc-t0)/win*pw;}
+  function Y(v,mn,mx){return T+ph-(v-mn)/(mx-mn)*ph;}
+  /* phase bands */
+  var buf=S.chart.filter(function(p){return p.tc>=t0-0.1;});
+  var i=0,band=0;
+  while(i<buf.length){
+    var j=i; while(j<buf.length&&buf[j].phase===buf[i].phase) j++;
+    var x1=X(Math.max(buf[i].tc,t0)),x2=X(buf[j-1].tc);
+    if(x2>x1){ ctx.fillStyle=band%2?"rgba(45,212,238,0.055)":"rgba(255,255,255,0.022)";
+      ctx.fillRect(x1,T,x2-x1,ph);
+      if(x2-x1>52){ ctx.fillStyle="rgba(150,175,210,0.75)";
+        ctx.font="10px IBM Plex Mono, monospace";ctx.textAlign="left";
+        ctx.fillText(buf[i].phase.toUpperCase(),x1+5,T+12); } }
+    i=j;band++;
+  }
+  /* grid */
+  ctx.font="10.5px IBM Plex Mono, monospace";ctx.textAlign="right";
+  for(var gv=0;gv<=3;gv++){
+    var y=Y(gv,0,3);
+    ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+pw,y);
+    ctx.strokeStyle="rgba(120,160,220,0.12)";ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle="rgba(150,175,210,0.8)";ctx.fillText(gv+" A",L-6,y+3.5);
+  }
+  /* right axis: bus voltage scale for the violet trace */
+  ctx.textAlign="left";
+  [6.5,7.0,7.5].forEach(function(v){
+    var y=Y(v,6.3,7.6);
+    ctx.fillStyle="rgba(196,181,253,0.9)";ctx.fillText(fmt(v,1)+" V",L+pw+6,y+3.5);
+  });
+  ctx.textAlign="right";ctx.fillStyle="rgba(150,175,210,0.6)";
+  ctx.fillText("time →",L+pw,H-7);
+  function series(key,mn,mx,color,width){
+    ctx.beginPath();var started=false;
+    buf.forEach(function(p){
+      var x=X(p.tc),y=Y(clamp(p[key],mn,mx),mn,mx);
+      started?ctx.lineTo(x,y):ctx.moveTo(x,y);started=true;
+    });
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin="round";ctx.stroke();
+  }
+  series("bus",6.3,7.6,"#a78bfa",1.8);
+  series("magnet",0,0.6,"#f5a623",2);
+  series("rail",0,3,"#2dd4ee",2.2);
+}
+
+/* shaped marker for one live cycle (shape = condition injected) */
+function drawLiveMarker(ctx,x,y,fault,r){
+  var col=FAULT_COLORS[fault]||"#ffffff";
+  ctx.save();
+  ctx.lineJoin="round"; ctx.lineCap="round";
+  if(fault==="slip"||fault==="sag"){           /* ✕ and ✚ are strokes */
+    ctx.beginPath();
+    if(fault==="slip"){ ctx.moveTo(x-r,y-r); ctx.lineTo(x+r,y+r);
+                        ctx.moveTo(x+r,y-r); ctx.lineTo(x-r,y+r); }
+    else { ctx.moveTo(x-r,y); ctx.lineTo(x+r,y);
+           ctx.moveTo(x,y-r); ctx.lineTo(x,y+r); }
+    ctx.strokeStyle="#0a111f"; ctx.lineWidth=r*0.95; ctx.stroke();
+    ctx.strokeStyle=col; ctx.lineWidth=r*0.55; ctx.stroke();
+  }else{
+    ctx.beginPath();
+    if(fault==="weak"){ ctx.moveTo(x,y+r); ctx.lineTo(x-r,y-r*0.8); ctx.lineTo(x+r,y-r*0.8); }
+    else if(fault==="overheat"){ ctx.moveTo(x,y-r); ctx.lineTo(x-r,y+r*0.8); ctx.lineTo(x+r,y+r*0.8); }
+    else if(fault==="overload"){ ctx.rect(x-r*0.85,y-r*0.85,r*1.7,r*1.7); }
+    else { ctx.arc(x,y,r*0.85,0,Math.PI*2); }
+    ctx.closePath();
+    ctx.fillStyle=col; ctx.fill();
+    ctx.strokeStyle="#ffffff"; ctx.lineWidth=1.6; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* plain-English readout: where the last cycle landed on the
+   cluster graph and why — checked per condition, because two
+   faults (overheat, sag) correctly land inside a cluster on
+   radius/carry axes: their signals live in other features. */
+function nearestCluster(f){
+  if(!clusterData) return null;
+  var best=null;
+  clusterData.clusters.forEach(function(c){
+    var dx=(f[0]-c.centre[0])/(1.7*c.sx), dy=(f[4]-c.centre[1])/(1.7*c.sy);
+    var d=Math.sqrt(dx*dx+dy*dy);
+    if(!best||d<best.d) best={c:c,d:d,inside:d<=1};
+  });
+  var mode=MODES.filter(function(m){return m.id===best.c.id;})[0];
+  best.name=mode?mode.name:best.c.id;
+  return best;
+}
+function markCondition(fault){
+  ["normal","weak","slip","overload","overheat","sag"].forEach(function(k){
+    var el=$("cond-"+k); if(!el) return;
+    el.className="cond"+(k===fault?" active":"");
+    var n=S.dataset.filter(function(r){return r.fault===k;}).length;
+    el.querySelector(".done").textContent=n?("✓ ×"+n):"";
+  });
+}
+function clusterRunningNote(){
+  markCondition(S.cfg.fault);
+  var el=$("clusterLiveReadout"); if(!el) return;
+  el.innerHTML="▶ <b>Running cycle #"+S.cycleNo+" — "+FAULT_NAMES[S.cfg.fault]+".</b> "+
+    "Its "+FAULT_SYMBOLS[S.cfg.fault]+" marker appears on the cluster graph when the cycle finishes"+
+    " (~"+fmt(S.tl.duration/Math.max(S.speed,0.01),1)+" s at "+S.speed+"×).";
+}
+function clusterFinishedNote(row){
+  markCondition(row.fault);
+  var el=$("clusterLiveReadout"); if(!el) return;
+  var f=row.features, near=nearestCluster(f);
+  var where=near?(near.inside?"inside the <b>"+near.name+"</b> cluster ellipse"
+                              :"outside every cluster ellipse (nearest: <b>"+near.name+"</b>)"):"";
+  var why={
+    normal:"Radius and carry current match this operating mode, so it sits with the normal cycles — correct.",
+    weak:"Carry current collapsed to <b>"+fmt(f[4],2)+" A</b> and lift Δ is only <b>"+fmt(f[5],2)+
+      " A</b> (magnet coil "+fmt(f[8],2)+" A) — the object was never picked, so the point drops below all four clusters.",
+    slip:"Carry current fell to <b>"+fmt(f[4],2)+" A</b> with a mid-carry drop of <b>"+fmt(f[6],2)+
+      " A</b> — the load was lost halfway, so the cycle falls below its own cluster (a heavy cycle can land near the light one).",
+    overload:"Pick radius stretched to <b>"+fmt(f[0],0)+" mm</b> with carry current <b>"+fmt(f[4],2)+
+      " A</b> (J2 peak "+fmt(f[3],2)+" A) — far right of every normal cluster, past the heavy–extended one.",
+    overheat:"Radius ("+fmt(f[0],0)+" mm) and carry current ("+fmt(f[4],2)+" A) are unchanged, so on these two axes it "+
+      "correctly lands with the normal cycles. The fault shows in <span class=\"hl\">magnet on-time "+fmt(f[2],2)+
+      " s</span> (normal ≈ 4.00 s) and coil current "+fmt(f[8],2)+" A — features K-Means does not plot, but the forest uses.",
+    sag:"Carry current is only slightly low ("+fmt(f[4],2)+" A), so it sits at the cluster's lower edge. The fault shows in "+
+      "<span class=\"hl\">bus voltage dipping to "+fmt(f[7],2)+" V</span> (normal ≈ 7.17 V) — not an axis here, but the forest uses it."
+  }[row.fault];
+  el.innerHTML="<b>Cycle #"+row.n+" — "+FAULT_NAMES[row.fault]+" "+FAULT_SYMBOLS[row.fault]+"</b> plotted at "+
+    fmt(f[0],0)+" mm, carry "+fmt(f[4],2)+" A: "+where+". "+why+
+    " Verdict: <b>"+(row.anomaly?"⚠ ANOMALY":"✓ NORMAL")+"</b> (score "+fmt(row.score,3)+").";
+}
+
+/* ---------- mode scatter ---------- */
+function drawScatter(){
+  var cv=$("scatterCanvas"); if(!cv.clientWidth) return;
+  var F=fitCanvas(cv),ctx=F.ctx,W=F.w,H=F.h;
+  ctx.clearRect(0,0,W,H);
+  var L=38,R=14,T=12,B=30,pw=W-L-R,ph=H-T-B;
+  var x0=140,x1=196,y0=1.3,y1=3.6;   /* y covers overload spikes (~3.5 A), no clipping */
+  function X(v){return L+(v-x0)/(x1-x0)*pw;}
+  function Y(v){return T+ph-(v-y0)/(y1-y0)*ph;}
+  ctx.font="10.5px IBM Plex Mono, monospace";
+  [150,165,180].forEach(function(v){
+    ctx.beginPath();ctx.moveTo(X(v),T);ctx.lineTo(X(v),T+ph);
+    ctx.strokeStyle="rgba(120,160,220,0.1)";ctx.stroke();
+    ctx.fillStyle="rgba(150,175,210,0.75)";ctx.textAlign="center";ctx.fillText(v,X(v),H-16);
+  });
+  [1.5,2.0,2.5,3.0,3.5].forEach(function(v){
+    ctx.beginPath();ctx.moveTo(L,Y(v));ctx.lineTo(L+pw,Y(v));
+    ctx.strokeStyle="rgba(120,160,220,0.1)";ctx.stroke();
+    ctx.fillStyle="rgba(150,175,210,0.75)";ctx.textAlign="right";ctx.fillText(fmt(v,1),L-5,Y(v)+3.5);
+  });
+  ctx.fillStyle="rgba(150,175,210,0.65)";ctx.textAlign="center";
+  ctx.fillText("pick radius (mm)",L+pw/2,H-3);
+  ctx.save();ctx.translate(10,T+ph/2);ctx.rotate(-Math.PI/2);
+  ctx.fillText("carry current (A)",0,0);ctx.restore();
+  MODES.forEach(function(m){
+    var x=X(m.radius),y=Y(m.carry);
+    ctx.beginPath();ctx.moveTo(x,y-7);ctx.lineTo(x+7,y);ctx.lineTo(x,y+7);ctx.lineTo(x-7,y);ctx.closePath();
+    ctx.fillStyle="rgba(167,139,250,0.9)";ctx.fill();
+    ctx.fillStyle="#c4b5fd";ctx.font="600 11px IBM Plex Mono, monospace";ctx.textAlign="left";
+    ctx.fillText(m.id,x+10,y+4);
+  });
+  S.dataset.forEach(function(r,idx){
+    var x=X(clamp(r.features[0],x0+1,x1-1)),y=Y(clamp(r.features[4],y0+0.03,y1-0.03));
+    if(idx===S.dataset.length-1){
+      ctx.beginPath();ctx.arc(x,y,9.5,0,Math.PI*2);
+      ctx.strokeStyle="#fff";ctx.lineWidth=1.6;ctx.stroke();
+    }
+    drawLiveMarker(ctx,x,y,r.fault,5);
+  });
+}
+
+/* ---------- K-Means cluster graph ----------
+   Real clustering, computed in-page: normal cycles are generated
+   by the same simulation physics, then K-Means (k-means++ init,
+   standardised radius / carry / lift features) groups them with
+   no labels. The elbow curve re-runs K-Means for K = 1..8.     */
+var CLUSTER_COLORS={LC:"#2dd4ee",LE:"#a78bfa",HC:"#34d399",HE:"#f5a623"};
+var clusterData=null;
+function runKMeans(Z,K,rng){
+  var n=Z.length,d=Z[0].length,cent=[],i,j;
+  cent.push(Z[Math.floor(rng.next()*n)].slice());
+  while(cent.length<K){                       /* k-means++ seeding */
+    var dists=Z.map(function(p){
+      return Math.min.apply(null,cent.map(function(c){
+        var s=0; for(var q=0;q<d;q++) s+=(p[q]-c[q])*(p[q]-c[q]); return s; }));
+    });
+    var total=dists.reduce(function(s,x){return s+x;},0),r=rng.next()*total,idx=0;
+    while(idx<n-1&&r>dists[idx]){ r-=dists[idx]; idx++; }
+    cent.push(Z[idx].slice());
+  }
+  var assign=new Array(n).fill(-1);
+  for(var iter=0;iter<60;iter++){
+    var changed=false;
+    for(i=0;i<n;i++){
+      var best=0,bd=Infinity;
+      for(j=0;j<K;j++){ var s2=0;
+        for(var q2=0;q2<d;q2++) s2+=(Z[i][q2]-cent[j][q2])*(Z[i][q2]-cent[j][q2]);
+        if(s2<bd){bd=s2;best=j;} }
+      if(assign[i]!==best){assign[i]=best;changed=true;}
+    }
+    for(j=0;j<K;j++){
+      var members=Z.filter(function(_,ix){return assign[ix]===j;});
+      if(members.length) for(var q3=0;q3<d;q3++)
+        cent[j][q3]=mean(members.map(function(p){return p[q3];}));
+    }
+    if(!changed) break;
+  }
+  var inertia=0;
+  for(i=0;i<n;i++){ var c=cent[assign[i]];
+    for(var q4=0;q4<d;q4++) inertia+=(Z[i][q4]-c[q4])*(Z[i][q4]-c[q4]); }
+  return {assign:assign,centroids:cent,inertia:inertia};
+}
+function computeClusters(){
+  var rng=makeRng(mulberry32(20261222)), pts=[];
+  MODES.forEach(function(m){
+    for(var i=0;i<180;i++){
+      var f=simulateCycle({fault:"normal",
+        mass:rng.range(m.mass[0],m.mass[1]),radius:rng.range(m.rad[0],m.rad[1])},rng);
+      pts.push([f[0],f[4],f[5]]);            /* radius, carry, lift Δ */
+    }
+  });
+  var mu=[0,1,2].map(function(q){return mean(pts.map(function(p){return p[q];}));});
+  var sd=[0,1,2].map(function(q){
+    return Math.sqrt(mean(pts.map(function(p){return (p[q]-mu[q])*(p[q]-mu[q]);}))); });
+  var Z=pts.map(function(p){return p.map(function(v,q){return (v-mu[q])/sd[q];});});
+  var elbow=[];
+  for(var K=1;K<=8;K++){
+    var bestK=Infinity;
+    for(var r2=0;r2<3;r2++)
+      bestK=Math.min(bestK,runKMeans(Z,K,makeRng(mulberry32(1000+K*10+r2))).inertia);
+    elbow.push(bestK);
+  }
+  var best=null;
+  for(var t=0;t<3;t++){
+    var res=runKMeans(Z,4,makeRng(mulberry32(4000+t)));
+    if(!best||res.inertia<best.inertia) best=res;
+  }
+  /* name each cluster by where its centre sits: lift Δ separates
+     light from heavy, radius separates compact from extended */
+  var clusters=best.centroids.map(function(c,ci){
+    var orig=c.map(function(v,q){return v*sd[q]+mu[q];});
+    var id=(orig[2]<0.75?"L":"H")+(orig[0]<165?"C":"E");
+    var members=pts.filter(function(_,ix){return best.assign[ix]===ci;});
+    function spread(q){ var m2=mean(members.map(function(p){return p[q];}));
+      return Math.sqrt(mean(members.map(function(p){return (p[q]-m2)*(p[q]-m2);} ))); }
+    return {id:id,centre:orig,count:members.length,sx:spread(0),sy:spread(1)};
+  });
+  var modeOf={};
+  clusters.forEach(function(c){ modeOf[c.id]=c; });
+  clusterData={ elbow:elbow, clusters:clusters,
+    points:pts.map(function(p,ix){ return {x:p[0],y:p[1],id:clusters[best.assign[ix]].id}; }) };
+  $("clusterLegend").innerHTML=MODES.map(function(m){
+    var c=modeOf[m.id]; if(!c) return "";
+    return '<div class="cl-row"><span class="cl-dot" style="background:'+CLUSTER_COLORS[m.id]+'"></span>'+
+      '<span><span class="cl-name">'+m.name+'</span>'+
+      '<span class="cl-sub" style="display:block">centre '+fmt(c.centre[0],0)+' mm · carry '+fmt(c.centre[1],2)+
+      ' A · lift Δ '+fmt(c.centre[2],2)+' A</span></span>'+
+      '<span class="cl-count">'+c.count+'<small>cycles</small></span></div>';
+  }).join("");
+  drawCluster(); drawElbow();
+}
+function drawCluster(){
+  var cv=$("clusterCanvas"); if(!cv||!cv.clientWidth) return;
+  var F=fitCanvas(cv),ctx=F.ctx,W=F.w,H=F.h;
+  ctx.clearRect(0,0,W,H);
+  var L=46,R=18,T=16,B=38,pw=W-L-R,ph=H-T-B;
+  /* y up to 3.6 A so servo-overload spikes (up to ~3.5 A) plot at
+     their true height instead of being pinned to the top edge */
+  var x0=140,x1=192,y0=1.3,y1=3.6;
+  function X(v){return L+(v-x0)/(x1-x0)*pw;}
+  function Y(v){return T+ph-(v-y0)/(y1-y0)*ph;}
+  ctx.font="11px IBM Plex Mono, monospace";
+  [145,155,165,175,185].forEach(function(v){
+    ctx.beginPath();ctx.moveTo(X(v),T);ctx.lineTo(X(v),T+ph);
+    ctx.strokeStyle=v===165?"rgba(150,175,210,0.28)":"rgba(120,160,220,0.1)";
+    if(v===165) ctx.setLineDash([4,4]);
+    ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle="rgba(150,175,210,0.8)";ctx.textAlign="center";ctx.fillText(v,X(v),H-22);
+  });
+  [1.5,2.0,2.5,3.0,3.5].forEach(function(v){
+    ctx.beginPath();ctx.moveTo(L,Y(v));ctx.lineTo(L+pw,Y(v));
+    ctx.strokeStyle="rgba(120,160,220,0.1)";ctx.stroke();
+    ctx.fillStyle="rgba(150,175,210,0.8)";ctx.textAlign="right";
+    ctx.fillText(fmt(v,1),L-6,Y(v)+3.5);
+  });
+  ctx.fillStyle="rgba(150,175,210,0.7)";ctx.textAlign="center";
+  ctx.fillText("pick radius (mm)  ·  compact ← → extended",L+pw/2,H-5);
+  ctx.save();ctx.translate(13,T+ph/2);ctx.rotate(-Math.PI/2);
+  ctx.fillText("carry mean current (A)",0,0);ctx.restore();
+  ctx.textAlign="left";ctx.fillStyle="rgba(150,175,210,0.55)";
+  ctx.fillText("heavy ↑",L+6,T+13);
+  ctx.fillText("light ↓",L+6,T+ph-7);
+  if(!clusterData){
+    ctx.fillStyle="rgba(150,175,210,0.8)";ctx.textAlign="center";
+    ctx.font="13px IBM Plex Sans, sans-serif";
+    ctx.fillText("Clustering normal cycles…",L+pw/2,T+ph/2);
+    return;
+  }
+  /* spread ellipses under the points */
+  clusterData.clusters.forEach(function(c){
+    var col=CLUSTER_COLORS[c.id];
+    ctx.beginPath();
+    ctx.ellipse(X(c.centre[0]),Y(c.centre[1]),
+      Math.abs(X(c.centre[0]+1.7*c.sx)-X(c.centre[0])),
+      Math.abs(Y(c.centre[1]+1.7*c.sy)-Y(c.centre[1])),0,0,Math.PI*2);
+    ctx.fillStyle=col+"14";ctx.fill();
+    ctx.strokeStyle=col+"55";ctx.lineWidth=1.2;ctx.stroke();
+  });
+  clusterData.points.forEach(function(p){
+    ctx.beginPath();ctx.arc(X(p.x),Y(p.y),3,0,Math.PI*2);
+    ctx.fillStyle=CLUSTER_COLORS[p.id]+"b3";ctx.fill();
+  });
+  /* cycles the user ran live: one shaped marker per condition,
+     latest one ringed and labelled so switching condition is
+     visible even where markers overlap (normal/overheat/sag) */
+  S.dataset.forEach(function(r,idx){
+    var x=X(clamp(r.features[0],x0+1,x1-1)),y=Y(clamp(r.features[4],y0+0.03,y1-0.03));
+    var last=idx===S.dataset.length-1;
+    if(last){
+      ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);
+      ctx.strokeStyle="#ffffff";ctx.lineWidth=2;ctx.stroke();
+    }
+    drawLiveMarker(ctx,x,y,r.fault,last?8:6.5);
+    if(last){
+      var label="#"+r.n+" "+FAULT_NAMES[r.fault]+(r.anomaly?" · ANOMALY":" · NORMAL");
+      ctx.font="700 12px IBM Plex Sans, sans-serif";
+      var tw=ctx.measureText(label).width;
+      var lx=x>L+pw*0.58? x-tw-22 : x+18;
+      var ly=y<T+34? y+30 : y-18;
+      lx=clamp(lx,L+2,L+pw-tw-14); ly=clamp(ly,T+16,T+ph-6);
+      ctx.beginPath();
+      ctx.moveTo(x,y); ctx.lineTo(lx+(x>L+pw*0.58?tw+12:0),ly-4);
+      ctx.strokeStyle="rgba(255,255,255,0.65)";ctx.lineWidth=1.2;ctx.stroke();
+      ctx.fillStyle="rgba(8,15,28,0.88)";
+      ctx.beginPath();
+      if(ctx.roundRect) ctx.roundRect(lx-6,ly-15,tw+12,21,6); else ctx.rect(lx-6,ly-15,tw+12,21);
+      ctx.fill();
+      ctx.strokeStyle=FAULT_COLORS[r.fault];ctx.lineWidth=1.2;ctx.stroke();
+      ctx.fillStyle="#ffffff";ctx.textAlign="left";
+      ctx.fillText(label,lx,ly);
+    }
+  });
+  clusterData.clusters.forEach(function(c){
+    var x=X(c.centre[0]),y=Y(c.centre[1]),col=CLUSTER_COLORS[c.id];
+    var mode=MODES.filter(function(m){return m.id===c.id;})[0];
+    ctx.beginPath();ctx.moveTo(x,y-9);ctx.lineTo(x+9,y);ctx.lineTo(x,y+9);ctx.lineTo(x-9,y);ctx.closePath();
+    ctx.fillStyle=col;ctx.fill();
+    ctx.strokeStyle="#0a111f";ctx.lineWidth=2;ctx.stroke();
+    ctx.font="700 12.5px IBM Plex Sans, sans-serif";ctx.textAlign="center";
+    ctx.fillStyle=col;
+    var ly=c.centre[1]>2.05? y-16 : y+26;
+    ctx.fillText(mode?mode.name:c.id,x,ly);
+  });
+  var note=$("clusterLiveNote");
+  if(note) note.textContent=S.dataset.length?
+    "Shaped markers = "+S.dataset.length+" cycle"+(S.dataset.length===1?"":"s")+
+    " you ran live (shape = condition, white ring + label = latest) — see where each one lands.":
+    "Cycles you run above appear here as shaped markers — the latest one is labelled.";
+}
+function drawElbow(){
+  var cv=$("elbowCanvas"); if(!cv||!cv.clientWidth||!clusterData) return;
+  var F=fitCanvas(cv),ctx=F.ctx,W=F.w,H=F.h;
+  ctx.clearRect(0,0,W,H);
+  var L=14,R=16,T=20,B=26,pw=W-L-R,ph=H-T-B;
+  var vals=clusterData.elbow,mx=vals[0]*1.05;
+  function X(k){return L+(k-1)/7*pw;}
+  function Y(v){return T+ph-v/mx*ph;}
+  ctx.font="10.5px IBM Plex Mono, monospace";
+  ctx.beginPath();
+  vals.forEach(function(v,i){ i?ctx.lineTo(X(i+1),Y(v)):ctx.moveTo(X(i+1),Y(v)); });
+  ctx.strokeStyle="#2dd4ee";ctx.lineWidth=2.2;ctx.lineJoin="round";ctx.stroke();
+  vals.forEach(function(v,i){
+    var k=i+1,hot=k===4;
+    ctx.beginPath();ctx.arc(X(k),Y(v),hot?6:3.5,0,Math.PI*2);
+    ctx.fillStyle=hot?"#f5a623":"#2dd4ee";ctx.fill();
+    if(hot){ctx.strokeStyle="#fff";ctx.lineWidth=1.6;ctx.stroke();}
+    ctx.fillStyle=hot?"#f5a623":"rgba(150,175,210,0.8)";ctx.textAlign="center";
+    ctx.fillText(k,X(k),H-9);
+  });
+  ctx.fillStyle="#f5a623";ctx.font="700 11.5px IBM Plex Sans, sans-serif";
+  ctx.textAlign="left";ctx.fillText("elbow → K = 4",X(4)+11,Y(vals[3])-8);
+  ctx.fillStyle="rgba(150,175,210,0.7)";ctx.font="10.5px IBM Plex Mono, monospace";
+  ctx.fillText("inertia",L,T-8);
+  ctx.textAlign="right";ctx.fillText("K →",L+pw,H-9);
+}
+
+/* ---------- readouts ---------- */
+function markPhaseBar(phase){
+  var idx=PHASES.indexOf(phase);
+  document.querySelectorAll("#phaseBar div").forEach(function(d,i){
+    d.className= phase==null? "done" : i===idx? "on" : i<idx? "done":"";
+  });
+}
+function updateReadouts(pose,sens){
+  if(!S.finished){ $("phaseName").textContent=pose.phase; markPhaseBar(pose.phase); }
+  $("cycleTimer").textContent=fmt(Math.min(S.t,S.tl.duration),2)+" s";
+  $("j1v").textContent=fmt(pose.j1,1);
+  $("j2v").textContent=fmt(sens.angles.j2,1);
+  $("j3v").textContent=fmt(sens.angles.j3,1);
+  $("j4v").textContent=fmt(sens.angles.j4,1);
+  var ms=$("magState");
+  ms.textContent=pose.magnetOn?"ON":"OFF";
+  ms.style.color=pose.magnetOn?"#f5a623":"#647894";
+  var e=S.ema,k=0.25;
+  e.rail+=(sens.rail-e.rail)*k; e.j2+=(sens.j2-e.j2)*k;
+  e.magnet+=(sens.magnet-e.magnet)*k; e.bus+=(sens.bus-e.bus)*k;
+  $("sRail").textContent=fmt(e.rail,2);
+  $("sJ2").textContent=fmt(e.j2,2);
+  $("sMag").textContent=fmt(e.magnet,2);
+  $("sBus").textContent=fmt(e.bus,2);
+  $("sMagSub").textContent=pose.magnetOn?
+    (pose.attached?"holding object":"ON — nothing attached"):"magnet OFF";
+  $("lgRail").textContent=fmt(e.rail,2)+" A";
+  $("lgMag").textContent=fmt(e.magnet,2)+" A";
+  $("lgBus").textContent=fmt(e.bus,2)+" V";
+}
+
+/* ---------- main loop ---------- */
+var lastTs=null;
+function loop(ts){
+  requestAnimationFrame(loop);
+  if(lastTs==null) lastTs=ts;
+  var dt=Math.min(0.05,(ts-lastTs)/1000); lastTs=ts;
+  if(S.playing&&!S.finished){
+    var adv=dt*S.speed;
+    S.t+=adv; S.simClock+=adv;
+    var pose=poseAt(S.tl,Math.min(S.t,S.tl.duration));
+    var sens=sensorAt(S.cfg,S.tl,pose,Math.min(S.t,S.tl.duration),liveRng);
+    S.samples.push({t:Math.min(S.t,S.tl.duration),phase:pose.phase,
+      rail:sens.rail,j2:sens.j2,magnet:sens.magnet,bus:sens.bus});
+    S.chart.push({tc:S.simClock,phase:pose.phase,rail:sens.rail,magnet:sens.magnet,bus:sens.bus});
+    while(S.chart.length&&S.chart[0].tc<S.simClock-16) S.chart.shift();
+    drawArm(pose,sens); drawChart(); updateReadouts(pose,sens);
+    if(S.t>=S.tl.duration) finishCycle();
+  }else{
+    var pose2=poseAt(S.tl,Math.min(S.t,S.tl.duration));
+    var sens2=sensorAt(S.cfg,S.tl,pose2,Math.min(S.t,S.tl.duration),
+      {gauss:function(m){return m;},next:Math.random,range:function(a){return a;}});
+    drawArm(pose2,sens2); drawChart();
+    if(S.frame%20===0) updateReadouts(pose2,sens2);
+  }
+  S.frame++;
+}
+
+/* ---------- controls wiring ---------- */
+document.querySelectorAll("#faultGrid .fault-btn").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    S.selectedFault=btn.getAttribute("data-fault");
+    document.querySelectorAll("#faultGrid .fault-btn").forEach(function(b){
+      b.setAttribute("aria-pressed",b===btn?"true":"false"); });
+    startCycle();
+  });
+});
+$("massSlider").addEventListener("input",function(){
+  $("massOut").textContent=this.value+" g"; });
+$("radiusSlider").addEventListener("input",function(){
+  $("radiusOut").textContent=this.value+" mm"; });
+$("playBtn").addEventListener("click",function(){
+  if(S.finished){ startCycle(); return; }
+  S.playing=!S.playing; updatePlayBtn();
+});
+$("runBtn").addEventListener("click",function(){
+  S.auto=false; $("autoBtn").setAttribute("aria-pressed","false"); startCycle();
+});
+$("autoBtn").addEventListener("click",function(){
+  S.auto=!S.auto; this.setAttribute("aria-pressed",S.auto?"true":"false");
+  if(S.auto&&S.finished) startCycle();
+});
+document.querySelectorAll(".seg button").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    S.speed=parseFloat(btn.getAttribute("data-speed"));
+    document.querySelectorAll(".seg button").forEach(function(b){
+      b.setAttribute("aria-pressed",b===btn?"true":"false"); });
+  });
+});
+window.addEventListener("resize",function(){ drawScatter(); drawCluster(); drawElbow(); });
+
+/* ---------- init: train, then auto-start a normal cycle ---------- */
+buildFeatureGrid();
+$("verdictReason").textContent="Training the Isolation Forest on 800 normal cycles generated by this same simulation physics…";
+requestAnimationFrame(loop);
+setTimeout(function(){
+  trainForest();
+  var th=$("gaugeThresh");
+  th.style.left=(clamp(forest.threshold,0.04,0.96)*100)+"%";
+  $("threshLabel").textContent="alert ≥ "+fmt(forest.threshold,2);
+  $("verdictReason").textContent="Forest trained (300 trees on simulated normal cycles; alert threshold "+
+    fmt(forest.threshold,3)+" from the contamination 0.10 budget). First cycle running — its verdict appears here.";
+  drawScatter();
+  computeClusters();
+  startCycle();
+},80);
+</script>
+</body>
+</html>
